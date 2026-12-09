@@ -146,6 +146,24 @@ Pushing a tag like `v1.2.0` makes GitHub Actions build the Windows zip and attac
 
 ---
 
+## About the "developer"
+
+Let's be clear about who built this, because the name at the top of this repo is doing a lot of heavy lifting.
+
+**icepackjack has never written a line of code in his life.** Not one. Not a `print("hello")`. His entire contribution to Package Partner was:
+
+- Typing *"A Desktop Application that allows you to paste package tracking links"* with roughly four typos, including asking for a "mixer lack tab," which is not a thing.
+- Asking for a Warcraft theme, then saying **"no warcraft theme"** about ninety seconds later.
+- Demanding an Indiana Jones map, getting one, and immediately shelving it as a "theme pack."
+- Getting lost on Ship24's website for a solid ten minutes because he couldn't find a button. The button was labeled. It said **"Get started."**
+- Reporting bugs with the precision of a fortune cookie: *"my api key did not work."* *"not working still."* *"the map on closest first is all messed up."* No screenshot. No error message. Just vibes.
+- Saying **"looks great"** and then listing four things that did not, in fact, look great.
+- Renaming the whole app at the end, after everything was finished, because "Waypoint" apparently wasn't giving.
+
+The globe, the plane, the trucks, the progress bars, the radar he rejected, the map he called messed up, the themes, the providers, this README you're reading right now: written by an AI while Jack watched, offered opinions, and took credit.
+
+If you find a bug, please open an issue. Jack will read it, nod thoughtfully, and paste it into a chat window.
+
 ## Credits
 
 - [Electron](https://www.electronjs.org/), [D3](https://d3js.org/) and [TopoJSON](https://github.com/topojson/topojson-client)
