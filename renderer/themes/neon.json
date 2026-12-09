@@ -1,0 +1,65 @@
+{
+  "id": "neon",
+  "name": "Neon Night",
+  "author": "Waypoint",
+  "description": "Black glass, hot pink and cyan, ring meters and a starfield.",
+  "colors": {
+    "bg": "#07060D",
+    "bgDeep": "#030207",
+    "panel": "#110F1E",
+    "panelAlt": "#0B0A15",
+    "border": "#2B2450",
+    "text": "#F2EEFF",
+    "muted": "#A49BC9",
+    "chromeText": "#F2EEFF",
+    "chromeMuted": "#A49BC9",
+    "accent": "#FF3EA5",
+    "accentText": "#16020C",
+    "air": "#2EE6FF",
+    "ground": "#B6FF3B",
+    "success": "#B6FF3B",
+    "danger": "#FF6B5B",
+    "ocean": "#0A0820",
+    "land": "#1C1640",
+    "landStroke": "#5B3FD9",
+    "graticule": "rgba(255,62,165,0.14)",
+    "route": "#2EE6FF",
+    "routeDone": "#FF3EA5",
+    "vehicle": "#FFFFFF",
+    "home": "#FF3EA5"
+  },
+  "fonts": {
+    "body": "'Outfit', 'Segoe UI', sans-serif",
+    "heading": "'Orbitron', 'Segoe UI', sans-serif",
+    "mono": "'Share Tech Mono', Consolas, monospace",
+    "googleFonts": [
+      "Outfit:wght@400;500;600",
+      "Orbitron:wght@600;800",
+      "Share Tech Mono"
+    ]
+  },
+  "globe": {
+    "style": "globe",
+    "flatProjection": "equirectangular",
+    "landTexture": "dots",
+    "graticule": true,
+    "borders": false,
+    "atmosphere": true
+  },
+  "progress": {
+    "style": "ring"
+  },
+  "vehicle": {
+    "plane": "jet",
+    "size": 1.1
+  },
+  "route": {
+    "style": "dotted",
+    "width": 3
+  },
+  "background": "stars",
+  "mapMarkers": "rings",
+  "radius": 14,
+  "uppercaseLabels": true,
+  "customCss": ""
+}

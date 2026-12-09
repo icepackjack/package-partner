@@ -1,0 +1,39 @@
+# Builds the Windows app and attaches it to a GitHub Release.
+# Runs when you push a tag like v1.2.0, or by hand from the Actions tab.
+name: Build Windows release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run pack
+      - name: Zip it
+        shell: pwsh
+        run: |
+          $name = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { 'dev' }
+          Copy-Item README.md "dist/Package Partner-win32-x64/README.md"
+          Compress-Archive -Path "dist/Package Partner-win32-x64/*" -DestinationPath "PackagePartner-Windows-$name.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PackagePartner-Windows
+          path: PackagePartner-Windows-*.zip
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: PackagePartner-Windows-*.zip
+          generate_release_notes: true

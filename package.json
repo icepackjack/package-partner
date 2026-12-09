@@ -1,0 +1,27 @@
+{
+  "name": "package-partner",
+  "version": "1.2.0",
+  "description": "Package Partner - desktop package tracker with a 3D globe, moving planes and trucks, progress bars and AI-made themes",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-packager . \"Package Partner\" --platform=win32 --arch=x64 --out=dist --overwrite --ignore=^/dist --ignore=^/test --ignore=^/docs --ignore=^/\\.github --ignore=^/node_modules --icon=renderer/icon.ico"
+  },
+  "keywords": [],
+  "author": "icepackjack",
+  "license": "MIT",
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "d3": "^7.9.2",
+    "electron": "^33.4.11",
+    "topojson-client": "^3.1.0",
+    "us-atlas": "^3.0.1",
+    "world-atlas": "^2.0.2"
+  },
+  "productName": "Package Partner",
+  "homepage": "https://github.com/icepackjack/package-partner",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/icepackjack/package-partner.git"
+  }
+}

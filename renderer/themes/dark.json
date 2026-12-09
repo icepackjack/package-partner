@@ -1,0 +1,65 @@
+{
+  "id": "dark",
+  "name": "Waypoint Dark",
+  "author": "Waypoint",
+  "description": "Midnight navy with gold-framed segmented bars and a spinning globe.",
+  "colors": {
+    "bg": "#0B1220",
+    "bgDeep": "#070C16",
+    "panel": "#121B2E",
+    "panelAlt": "#0E1628",
+    "border": "#22304A",
+    "text": "#E6ECF5",
+    "muted": "#8B9BB4",
+    "chromeText": "#E6ECF5",
+    "chromeMuted": "#8B9BB4",
+    "accent": "#E0B252",
+    "accentText": "#1A1206",
+    "air": "#4CC9F0",
+    "ground": "#3FB86A",
+    "success": "#3FB86A",
+    "danger": "#F0775A",
+    "ocean": "#0F2A44",
+    "land": "#1F4D3A",
+    "landStroke": "#2C6A50",
+    "graticule": "rgba(76,201,240,0.16)",
+    "route": "#4CC9F0",
+    "routeDone": "#E0B252",
+    "vehicle": "#FFFFFF",
+    "home": "#E0B252"
+  },
+  "fonts": {
+    "body": "Inter, 'Segoe UI', system-ui, sans-serif",
+    "heading": "'Space Grotesk', 'Segoe UI', sans-serif",
+    "mono": "'JetBrains Mono', Consolas, monospace",
+    "googleFonts": [
+      "Inter:wght@400;500;600;700",
+      "Space Grotesk:wght@500;700",
+      "JetBrains Mono:wght@500"
+    ]
+  },
+  "globe": {
+    "style": "globe",
+    "flatProjection": "naturalEarth",
+    "landTexture": "solid",
+    "graticule": true,
+    "borders": true,
+    "atmosphere": true
+  },
+  "progress": {
+    "style": "segmented"
+  },
+  "vehicle": {
+    "plane": "jet",
+    "size": 1
+  },
+  "route": {
+    "style": "dashed",
+    "width": 3
+  },
+  "background": "none",
+  "mapMarkers": "glow-dots",
+  "radius": 10,
+  "uppercaseLabels": true,
+  "customCss": ""
+}

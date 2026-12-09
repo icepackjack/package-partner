@@ -1,0 +1,65 @@
+{
+  "id": "vintage",
+  "name": "Vintage Map",
+  "author": "Waypoint",
+  "description": "Old paper map, red ink route, propeller plane, ink-trail bars.",
+  "colors": {
+    "bg": "#2A1F16",
+    "bgDeep": "#1E1610",
+    "panel": "#E9DCC0",
+    "panelAlt": "#F4ECD8",
+    "border": "#8A7050",
+    "text": "#2E2116",
+    "muted": "#5C4630",
+    "chromeText": "#E9DCC0",
+    "chromeMuted": "#BFAE8E",
+    "accent": "#B3261E",
+    "accentText": "#F4ECD8",
+    "air": "#B3261E",
+    "ground": "#2E2116",
+    "success": "#4F6B2E",
+    "danger": "#8E1C12",
+    "ocean": "#E9DCC0",
+    "land": "#D3BF96",
+    "landStroke": "#5C4630",
+    "graticule": "rgba(138,112,80,0.3)",
+    "route": "#9E2318",
+    "routeDone": "#B3261E",
+    "vehicle": "#2E2116",
+    "home": "#B3261E"
+  },
+  "fonts": {
+    "body": "Inter, 'Segoe UI', sans-serif",
+    "heading": "'IM Fell English SC', Georgia, serif",
+    "mono": "'Special Elite', 'Courier New', monospace",
+    "googleFonts": [
+      "IM Fell English SC",
+      "Special Elite",
+      "Inter:wght@400;500;600"
+    ]
+  },
+  "globe": {
+    "style": "flat",
+    "flatProjection": "naturalEarth",
+    "landTexture": "hatched",
+    "graticule": true,
+    "borders": false,
+    "atmosphere": false
+  },
+  "progress": {
+    "style": "ink-trail"
+  },
+  "vehicle": {
+    "plane": "prop",
+    "size": 1.3
+  },
+  "route": {
+    "style": "solid",
+    "width": 4
+  },
+  "background": "paper",
+  "mapMarkers": "pins",
+  "radius": 3,
+  "uppercaseLabels": false,
+  "customCss": ""
+}
