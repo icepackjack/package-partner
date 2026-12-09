@@ -28,6 +28,26 @@
     available_for_pickup: 'Ready for pickup', delivered: 'Delivered', exception: 'Problem with delivery'
   };
 
+  // Packages found in email (like Amazon's own vans) have no live location: they sit at the home pin
+  // and move through Ordered → Shipped → Out for delivery → Delivered as new emails arrive.
+  const EMAIL_STEP = { info_received: 0, pending: 0, in_transit: 1, exception: 1, out_for_delivery: 2, failed_attempt: 2, available_for_pickup: 2, delivered: 3 };
+  const EMAIL_PCT = [0.12, 0.45, 0.88, 1];
+  function emailEstimate(p, dest, delivered) {
+    const step = EMAIL_STEP[p.milestone] != null ? EMAIL_STEP[p.milestone] : 1;
+    const etaP = parseT(p.eta);
+    const names = ['Ordered', 'Shipped', 'Out for delivery', 'Delivered'];
+    const pos = dest ? { ...dest } : null;
+    return {
+      id: p.id, pkg: p, origin: null, dest, current: pos, pos, mode: step === 2 ? 'van' : 'ground', intl: false, delivered,
+      eta: etaP ? etaP.date : delivered && p.deliveredAt ? new Date(p.deliveredAt) : null, etaGuess: false, etaDateOnly: etaP ? etaP.dateOnly : true,
+      milesLeft: null, total: 0, progress: EMAIL_PCT[step], email: true,
+      stages: names.map((n, i) => ({ name: n, state: delivered || i < step ? 'done' : i === step ? 'current' : 'todo' })),
+      zone: delivered ? 4 : step === 2 ? 3 : step === 1 ? 2 : 1, toHome: delivered ? 0 : step === 2 ? 1 : null, path: pos ? [[pos.lon, pos.lat]] : [],
+      where: delivered ? 'Delivered' : step === 2 ? 'Out for delivery near ' + (dest ? dest.label : 'you') : 'Headed to ' + (dest ? dest.label : 'you'),
+      statusLabel: MILESTONE_TEXT[p.milestone] || p.milestone
+    };
+  }
+
   function estimate(p, home, now) {
     now = now || Date.now();
     const events = p.events || [];
@@ -37,6 +57,7 @@
     const origin = p.origin || (last ? last.geo : null);
     const dest = p.dest || home || null;
     const delivered = p.milestone === 'delivered';
+    if (p.provider === 'email') return emailEstimate(p, dest, delivered);
     const current = last ? { ...last.geo, label: prettyLoc(last.location) } : origin;
     const lastT = parseT(lastEv && lastEv.time) || parseT(p.addedAt);
     const lastTime = lastT ? lastT.date : null;

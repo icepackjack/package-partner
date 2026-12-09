@@ -6,8 +6,9 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const providers = require('./providers');
+const mail = require('./emailreader');
 
-const USER_AGENT = 'PackagePartner/1.2 (personal desktop package tracker)';
+const USER_AGENT = 'PackagePartner/1.4 (personal desktop package tracker)';
 const THEMES_BUILTIN = path.join(__dirname, 'renderer', 'themes');
 
 // Keep data in "%APPDATA%\Package Partner". If you used the app back when it was called Waypoint, bring that data over once.
@@ -34,7 +35,7 @@ const dataFile = () => path.join(app.getPath('userData'), 'data.json');
 const userThemesDir = () => path.join(app.getPath('userData'), 'themes');
 
 let db = {
-  settings: { provider: 'ship24', keys: {}, customConfig: null, homeQuery: '', home: null, themeId: 'dark', notify: true, autoRefresh: true },
+  settings: { provider: 'ship24', keys: {}, customConfig: null, homeQuery: '', home: null, themeId: 'dark', notify: true, autoRefresh: true, email: null },
   packages: [],
   geocache: {}
 };
@@ -98,7 +99,7 @@ function publicState() {
   const hasKeys = {};
   for (const id of ALL_PROVIDERS) hasKeys[id] = !!getKey(id);
   return {
-    settings: { ...rest, hasKeys, hasKey: !!getKey(db.settings.provider), customName: db.settings.customConfig ? db.settings.customConfig.name : null },
+    settings: { ...rest, email: rest.email ? { ...rest.email, seen: undefined, hasPass: !!getKey('email') } : null, hasKeys, hasKey: !!getKey(db.settings.provider), customName: db.settings.customConfig ? db.settings.customConfig.name : null },
     packages: db.packages,
     themes: loadThemes()
   };
@@ -229,7 +230,7 @@ function scheduleFollowUps(id) {
   }
 }
 
-async function addPackage({ input, name }) {
+async function addPackage({ input, name, via }) {
   if (/^(https?:\/\/)?([a-z0-9-]+\.)*amazon\./i.test(String(input).trim()) && !/tracking/i.test(String(input))) {
     throw new Error("Amazon order links don't include the carrier's tracking number. On Amazon, click Track package, then copy the Tracking ID and paste that here.");
   }
@@ -262,6 +263,7 @@ async function addPackage({ input, name }) {
     trackingNumber,
     trackingUrl: isUrl ? String(input).trim().slice(0, 500) : null,
     provider: providerId,
+    via: via || null,
     name: String(name || '').trim().slice(0, 60) || prettyCourier(n.courier) + ' ••' + trackingNumber.slice(-4),
     addedAt: new Date().toISOString(),
     lastChecked: new Date().toISOString(),
@@ -278,6 +280,7 @@ async function addPackage({ input, name }) {
 async function refreshOne(id) {
   const p = db.packages.find((x) => x.id === id);
   if (!p) return;
+  if (p.provider === 'email') { if (emailOn()) await checkEmail(); return; }
   const prov = providerFor(p.provider || 'ship24');
   const key = getKey(p.provider || 'ship24');
   if (!key) throw new Error('No ' + prov.name + ' key saved, so this package can\'t be checked. Add it in Settings.');
@@ -297,13 +300,157 @@ async function refreshOne(id) {
 async function refreshAll(onlyStale) {
   const cutoff = Date.now() - 60 * 60 * 1000;
   for (const p of db.packages) {
-    if (p.milestone === 'delivered') continue;
+    if (p.milestone === 'delivered' || p.provider === 'email') continue;
     if (onlyStale && new Date(p.lastChecked).getTime() > cutoff) continue;
     if (!getKey(p.provider || 'ship24')) continue;
     try { await refreshOne(p.id); } catch (e) { p.error = String(e.message || e); }
   }
   save();
   broadcast();
+}
+
+
+// ---------- packages from email ----------
+const STAGE_RANK = { info_received: 0, pending: 0, exception: 1, in_transit: 1, failed_attempt: 2, out_for_delivery: 2, available_for_pickup: 2, delivered: 3 };
+
+function emailOn() { const e = db.settings.email; return !!(e && e.enabled && e.address && getKey('email')); }
+
+function storeName(from) {
+  const m = /^\s*"?([^"<@]+?)"?\s*</.exec(String(from || ''));
+  let n = m ? m[1] : (/@([^.>]+)\./.exec(String(from || '')) || [])[1] || '';
+  n = n.replace(/\b(orders?|shipping|shipment|no-?reply|notifications?|updates?|team|store|info)\b/gi, '').replace(/\s+/g, ' ').trim();
+  return n ? n.replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 30) : '';
+}
+
+function genericStatus(msg) {
+  const subj = String(msg.subject || '');
+  if (/\bdelivered\b/i.test(subj)) return 'delivered';
+  if (/out for delivery/i.test(subj)) return 'out_for_delivery';
+  if (/shipped|on (its|the) way|in transit|tracking|shipment/i.test(subj)) return 'in_transit';
+  return null;
+}
+
+function upsertEmailPkg(info) {
+  const key = info.key;
+  let p = db.packages.find((x) => x.provider === 'email' && x.emailKey === key);
+  const ev = { time: info.date, status: info.subject || MILESTONE_TEXT[info.status], location: null, milestone: info.status };
+  if (!p) {
+    if (info.status === 'delivered' && Date.now() - new Date(info.date).getTime() > 3 * 864e5) return null;
+    p = {
+      id: crypto.randomUUID(), provider: 'email', emailKey: key, store: info.store, order: info.order || null,
+      trackingNumber: info.order || key, name: (info.item || (info.store + ' order')).slice(0, 60),
+      addedAt: new Date().toISOString(), lastChecked: new Date().toISOString(),
+      courier: info.store, milestone: info.status, statusText: MILESTONE_TEXT[info.status] || info.status,
+      eta: info.eta || null, events: [ev], origin: null, dest: db.settings.home ? { ...db.settings.home } : null,
+      shopUrl: info.store === 'Amazon' ? 'https://www.amazon.com/gp/css/order-history' : null
+    };
+    db.packages.unshift(p);
+    return { p, changed: true };
+  }
+  if (!p.events.some((e) => e.status === ev.status && e.time === ev.time)) p.events.unshift(ev);
+  p.events.sort((a, b) => String(b.time).localeCompare(String(a.time)));
+  if (info.item && /order$/.test(p.name)) p.name = info.item.slice(0, 60);
+  if (info.eta) p.eta = info.eta;
+  p.lastChecked = new Date().toISOString();
+  if ((STAGE_RANK[info.status] ?? 0) >= (STAGE_RANK[p.milestone] ?? 0) && p.milestone !== info.status) {
+    p.milestone = info.status;
+    p.statusText = MILESTONE_TEXT[info.status] || info.status;
+    if (info.status === 'delivered') p.deliveredAt = info.date;
+    return { p, changed: true };
+  }
+  return { p, changed: false };
+}
+
+// Turns one email (or pasted text) into packages. Returns how many were added or moved forward.
+async function processMail(msg) {
+  let n = 0;
+  const amazon = mail.isAmazon(msg);
+  const a = amazon ? mail.parseAmazon(msg) : null;
+  const store = amazon ? 'Amazon' : storeName(msg.from) || 'Store';
+  const nums = mail.findTrackingNumbers(msg);
+  let tracked = false;
+  for (const t of nums) {
+    if (db.packages.some((p) => p.trackingNumber === t.number)) { tracked = true; continue; }
+    // Only use the free carrier keys automatically, so email never eats your Ship24 monthly limit.
+    if (!getKey(t.carrier)) continue;
+    try {
+      await addPackage({ input: t.number, name: (a && a.item) || (store !== 'Store' ? store + ' order' : ''), via: store });
+      tracked = true; n++;
+    } catch { /* bad or old number: ignore */ }
+  }
+  if (tracked) {
+    if (a && a.order) { const i = db.packages.findIndex((p) => p.provider === 'email' && p.order === a.order); if (i >= 0) db.packages.splice(i, 1); }
+    return n;
+  }
+  let info = null;
+  if (a) info = { key: 'amazon:' + (a.order || a.item || msg.id), store, order: a.order, item: a.item, eta: a.eta, status: a.status, date: msg.date, subject: a.subject, number: nums[0] ? nums[0].number : null };
+  else {
+    const status = genericStatus(msg);
+    if (status && (nums.length || /order|package|shipment|deliver/i.test(msg.subject || ''))) {
+      const g = /order\s*(?:number|no\.?|#)?\s*:?\s*#?\s*([A-Z0-9-]{5,24})/i.exec(String(msg.subject || '') + ' ' + String(msg.text || '').slice(0, 3000));
+      const am = /(?:arriv\w*|expected|estimated delivery|delivers?)\s*:?\s*(?:by\s+|on\s+)?(today|tomorrow|[a-z]{3,9}\.?,?\s+[a-z]{3,9}\.?\s+\d{1,2}|[a-z]{3,9}\.?\s+\d{1,2}|[a-z]{3,9}day)/i.exec(String(msg.subject || '') + '\n' + String(msg.text || ''));
+      const num = nums[0] ? nums[0].number : null;
+      info = { key: store.toLowerCase() + ':' + (num || (g && g[1]) || msg.id), store, order: (g && g[1]) || null, item: null,
+        eta: am ? mail.resolveDay(am[1], msg.date) : null, status, date: msg.date, subject: String(msg.subject || '').slice(0, 160), number: num };
+    }
+  }
+  if (!info) return n;
+  const r = upsertEmailPkg(info);
+  if (r && info.number) r.p.liveNumber = info.number;
+  if (r && r.changed) {
+    n++;
+    if (db.settings.notify && Notification.isSupported() && STAGE_RANK[info.status] >= 2) {
+      new Notification({ title: r.p.name + ': ' + (MILESTONE_TEXT[r.p.milestone] || r.p.milestone), body: 'From your ' + store + ' email' }).show();
+    }
+  }
+  return n;
+}
+
+let emailBusy = null;
+async function checkEmail() {
+  if (emailBusy) return emailBusy;
+  emailBusy = (async () => {
+    const e = db.settings.email;
+    const seen = new Set(e.seen || []);
+    try {
+      const msgs = await mail.fetchShippingMail(e, getKey('email'), seen, e.seen && e.seen.length ? 30 : 30);
+      let n = 0;
+      for (const m of msgs) { n += await processMail(m); seen.add(m.id); }
+      e.seen = [...seen].slice(-3000);
+      e.lastCheck = new Date().toISOString();
+      e.lastAdded = n;
+      delete e.error;
+      return n;
+    } catch (err) {
+      e.error = String(err.message || err);
+      throw err;
+    } finally {
+      save(); broadcast(); emailBusy = null;
+    }
+  })();
+  return emailBusy;
+}
+
+async function pasteEmail(text) {
+  const t = String(text || '').slice(0, 200000);
+  if (t.trim().length < 20) throw new Error('Paste the whole email or Amazon "Track package" page.');
+  const lines = t.split('\n').map((l) => l.trim()).filter(Boolean);
+  const subj = lines.find((l) => /arriving|shipped|delivered|out for delivery|ordered|on its way|on the way/i.test(l)) || lines[0];
+  const msg = { id: 'paste:' + crypto.createHash('sha1').update(t).digest('hex'), date: new Date().toISOString(),
+    from: /amazon/i.test(t) ? 'Amazon <shipment-tracking@amazon.com>' : '', subject: subj, text: t };
+  const before = db.packages.length;
+  const n = await processMail(msg);
+  save(); broadcast();
+  if (!n && db.packages.length === before) throw new Error("Couldn't find a delivery in that. Paste the shipping email or the Amazon Track package page.");
+  return n;
+}
+
+async function trackLive(id) {
+  const p = db.packages.find((x) => x.id === id);
+  if (!p || !p.liveNumber) throw new Error('No tracking number found for this one yet.');
+  await addPackage({ input: p.liveNumber, name: p.name, via: p.store });
+  db.packages = db.packages.filter((x) => x.id !== id);
+  save(); broadcast();
 }
 
 function anyKey() { return ALL_PROVIDERS.some((id) => getKey(id)); }
@@ -492,6 +639,27 @@ ipcMain.handle('key:test', wrap(async (arg) => {
   const shape = id === 'ship24' && !/^apik_[A-Za-z0-9]{10,}$/.test(k) ? ' (Heads-up: Ship24 keys usually start with "apik_"; the saved one starts with "' + k.slice(0, 5) + '" and is ' + k.length + ' characters.)' : '';
   try { return await prov.test(k, arg && arg.number ? String(arg.number).trim().slice(0, 40) : ''); } catch (e) { throw new Error(e.message + shape); }
 }));
+ipcMain.handle('email:save', wrap(async (cfg) => {
+  const mode = cfg.mode === 'own' ? 'own' : cfg.mode === 'paste' ? 'paste' : 'shipping';
+  if (mode === 'paste') { db.settings.email = { ...(db.settings.email || {}), mode, enabled: false }; delete db.settings.keys.email; save(); broadcast(); return 0; }
+  const address = String(cfg.address || '').trim().slice(0, 200);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) throw new Error('Type the full email address.');
+  const prev = db.settings.email || {};
+  const pass = String(cfg.password || '').replace(/\s+/g, '') || (prev.address === address ? getKey('email') : '');
+  if (!pass) throw new Error('Paste the app password.');
+  mail.hostFor({ address, provider: cfg.provider });
+  const count = await mail.testConnection({ address, provider: cfg.provider }, pass);
+  db.settings.email = { mode, provider: cfg.provider || null, address, enabled: true, every15: cfg.every15 !== false,
+    seen: prev.address === address ? prev.seen || [] : [], inboxCount: count };
+  setKey('email', pass);
+  save(); broadcast();
+  return checkEmail();
+}));
+ipcMain.handle('email:check', wrap(() => { if (!emailOn()) throw new Error('Connect an email in Settings first.'); return checkEmail(); }));
+ipcMain.handle('email:options', wrap((o) => { if (db.settings.email) { db.settings.email.every15 = !!o.every15; save(); broadcast(); } }));
+ipcMain.handle('email:disconnect', wrap(() => { db.settings.email = null; delete db.settings.keys.email; save(); broadcast(); }));
+ipcMain.handle('email:paste', wrap(pasteEmail));
+ipcMain.handle('pkg:trackLive', wrap(trackLive));
 ipcMain.handle('custom:import', wrap((text) => {
   const s = String(text || '');
   let raw;
@@ -554,6 +722,8 @@ if (!app.requestSingleInstanceLock()) {
     }
     if (db.settings.autoRefresh && anyKey()) setTimeout(() => refreshAll(true).catch(() => {}), 4000);
     setInterval(() => { if (db.settings.autoRefresh && anyKey()) refreshAll(true).catch(() => {}); }, 2 * 60 * 60 * 1000);
+    if (emailOn()) setTimeout(() => checkEmail().catch(() => {}), 8000);
+    setInterval(() => { if (emailOn() && db.settings.email.every15) checkEmail().catch(() => {}); }, 15 * 60 * 1000);
   });
   app.on('window-all-closed', () => app.quit());
 }

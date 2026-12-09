@@ -26,7 +26,13 @@
     toast.h = setTimeout(() => t.classList.remove('show'), 3200);
   }
   const pct = (e) => Math.round(e.progress * 100);
-  const routeText = (e) => (e.origin ? e.origin.label : 'Unknown') + ' → ' + (e.dest ? e.dest.label : 'You');
+  const routeText = (e) => e.email ? (e.pkg.store || 'Store') + ' → ' + (e.dest ? e.dest.label : 'You') : (e.origin ? e.origin.label : 'Unknown') + ' → ' + (e.dest ? e.dest.label : 'You');
+  const badgeHtml = (p) => {
+    const store = p.provider === 'email' ? p.store : p.via;
+    if (!store) return '';
+    const live = p.provider !== 'email' ? ' → ' + String(p.courier || p.provider).replace(/[-_]/g, ' ').toUpperCase() : '';
+    return '<span class="badge' + (/amazon/i.test(store) ? ' amz' : '') + '">' + esc(String(store).toUpperCase() + live) + '</span>';
+  };
   const findEst = (id) => ests.find((e) => e.id === id);
 
   function compute() { ests = S.packages.map((p) => M.estimate(p, S.settings.home)); }
@@ -48,6 +54,7 @@
     if (!active.some((e) => e.id === selId)) selId = active[0] ? active[0].id : null;
     $('#key-banner').hidden = !!S.settings.hasKey;
     renderSidebar(active);
+    renderEmailStatus();
     renderGlobe(active);
     renderJourney();
     renderClosest(active);
@@ -66,13 +73,23 @@
     $('#pkg-list').innerHTML = active.map((e) => {
       const kind = vehicleKind(e, theme);
       return '<button class="pkg" data-id="' + esc(e.id) + '" aria-current="' + (e.id === selId) + '">' +
-        '<span class="top"><span class="name">' + esc(e.pkg.name) + '</span><span class="pct">' + pct(e) + '%</span></span>' +
-        '<span class="route">' + esc(routeText(e)) + '</span>' +
+        '<span class="top"><span class="name">' + esc(e.pkg.name) + '</span>' + (badgeHtml(e.pkg) || '<span class="pct">' + pct(e) + '%</span>') + '</span>' +
+        '<span class="route">' + esc(e.email ? 'From your ' + (e.pkg.store || 'store') + ' email' : routeText(e)) + '</span>' +
         progressHtml(pct(e), 'sm', theme, { vehicle: kind }) +
         '<span class="meta"><span class="mode">' + vehicleSvg(kind, 16) + esc(e.statusLabel) + '</span><span>ETA ' + esc(M.fmtEta(e)) + '</span></span>' +
         (e.pkg.error ? '<span class="err">' + esc(e.pkg.error) + '</span>' : '') +
         '</button>';
     }).join('');
+  }
+
+  function renderEmailStatus() {
+    const em = S.settings.email;
+    const box = $('#email-status');
+    if (!em || !em.enabled) { box.hidden = true; return; }
+    box.hidden = false;
+    box.className = 'email-status' + (em.error ? ' bad' : '');
+    box.textContent = em.error ? 'Email: ' + em.error
+      : em.lastCheck ? '✓ Email checked ' + M.fmtAgo(em.lastCheck) + (em.lastAdded ? ' · ' + em.lastAdded + ' new' : '') : 'Checking your email…';
   }
 
   function renderGlobe(active) {
@@ -88,6 +105,18 @@
     for (const id of ['#card-where', '#card-eta']) $(id).hidden = !e;
     for (const id of ['#btn-refresh-sel', '#btn-details', '#btn-rename', '#checked-label']) $(id).hidden = !e;
     if (!e) return;
+    if (e.email) {
+      const amz = /amazon/i.test(e.pkg.store || '');
+      $('#card-where').innerHTML = '<span class="eyebrow">' + (amz ? 'Delivered by Amazon' : 'From your email') + '</span>' +
+        '<span class="big">' + esc(e.where) + '</span>' +
+        '<span class="sub">' + esc(e.pkg.name) + ' · ' + esc(e.statusLabel) + '</span>' +
+        '<span class="guess">' + (amz ? "Amazon doesn't share live locations for its own vans, so this shows the arrival day from your email." : 'No tracking number yet, so this shows what the store\'s email says.') + '</span>';
+      $('#card-eta').innerHTML = '<span class="eyebrow">' + (e.delivered ? 'Delivered' : 'Arriving') + '</span>' +
+        '<span class="big air">' + esc(M.fmtEta(e)) + '</span>' +
+        '<span class="sub mono">' + (e.eta && !e.delivered ? 'in ' + esc(M.fmtCountdown(e)) : '&nbsp;') + '</span>';
+      $('#checked-label').textContent = 'From email · ' + M.fmtAgo(e.pkg.lastChecked);
+      return;
+    }
     $('#card-where').innerHTML =
       '<span class="eyebrow">' + (e.pos && e.pos.estimated ? 'Estimated location' : 'Last scan') + '</span>' +
       '<span class="big">' + esc(e.where) + '</span>' +
@@ -168,6 +197,7 @@
       ov.innerHTML = detailHtml(e);
     } else if (overlay.type === 'settings') ov.innerHTML = settingsHtml();
     else if (overlay.type === 'themes') ov.innerHTML = themesHtml();
+    else if (overlay.type === 'paste') ov.innerHTML = pasteHtml();
     else if (overlay.type === 'rename') {
       const e = findEst(overlay.id);
       if (!e) return closeOverlay();
@@ -187,11 +217,14 @@
       '<div class="ov-body">' +
       '<div class="row" style="justify-content:space-between"><div style="display:flex;flex-direction:column;gap:4px;min-width:0">' +
       '<span class="mono">' + esc(p.trackingNumber) + '</span>' +
-      '<span class="muted small">' + esc([p.courier && String(p.courier).replace(/[-_]/g, ' ').toUpperCase(), p.service, p.weight, 'via ' + ((PROVIDERS[p.provider] || PROVIDERS.ship24).name === 'Custom' ? (S.settings.customName || 'custom service') : (PROVIDERS[p.provider] || PROVIDERS.ship24).name)].filter(Boolean).join(' · ')) + '</span></div>' +
+      '<span class="muted small">' + esc(e.email ? ['From your ' + (p.store || 'store') + ' email', p.order ? 'Order ' + p.order : null].filter(Boolean).join(' · ')
+        : [p.via ? 'Ordered from ' + p.via : null, p.courier && String(p.courier).replace(/[-_]/g, ' ').toUpperCase(), p.service, p.weight, 'via ' + ((PROVIDERS[p.provider] || PROVIDERS.ship24).name === 'Custom' ? (S.settings.customName || 'custom service') : (PROVIDERS[p.provider] || PROVIDERS.ship24).name)].filter(Boolean).join(' · ')) + '</span></div>' +
       '<button class="btn small" data-copy="' + esc(p.trackingNumber) + '">Copy number</button></div>' +
       '<div class="row" style="flex-wrap:wrap">' +
       '<button class="btn" data-refresh="' + esc(p.id) + '" data-autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"></path></svg>Check for updates</button>' +
       (p.trackingUrl ? '<button class="btn" data-ext="' + esc(p.trackingUrl) + '">Open carrier page</button>' : '') +
+      (p.shopUrl ? '<button class="btn" data-ext="' + esc(p.shopUrl) + '">Open on Amazon</button>' : '') +
+      (p.liveNumber ? '<button class="btn primary" data-tracklive="' + esc(p.id) + '">Track live (' + esc(p.liveNumber.slice(-6)) + ')</button>' : '') +
       '<button class="btn danger" data-remove="' + esc(p.id) + '">' + (removeArmed === p.id ? 'Click again to remove' : 'Remove') + '</button></div>' +
       '<div class="stats">' +
       '<div class="stat"><span class="k">Arrives in</span><span class="v" style="color:var(--air)">' + esc(M.fmtCountdown(e)) + '</span></div>' +
@@ -199,11 +232,11 @@
       '<div class="stat"><span class="k">Journey</span><span class="v" style="color:var(--accent)">' + pct(e) + '%</span></div>' +
       '<div class="stat"><span class="k">Last checked</span><span class="v" style="font-size:16px">' + esc(M.fmtAgo(p.lastChecked)) + '</span></div></div>' +
       progressHtml(pct(e), 'lg', theme, { vehicle: vehicleKind(e, theme) }) + stagesHtml(e) +
-      '<div class="field"><span class="eyebrow strong">Scan history</span>' +
+      '<div class="field"><span class="eyebrow strong">' + (e.email ? 'Email updates' : 'Scan history') + '</span>' +
       (events.length ? '<div class="timeline">' + events.map((ev) =>
         '<div class="ev"><div class="rail"><i></i><b></b></div><div class="txt"><span class="s">' + esc(ev.status || M.MILESTONE_TEXT[ev.milestone] || 'Update') + '</span>' +
         '<span class="m">' + esc([M.prettyLoc(ev.location), M.fmtEventTime(ev.time)].filter(Boolean).join(' · ')) + '</span></div></div>').join('') + '</div>'
-        : '<p class="muted" style="margin:0;line-height:1.5">No scans yet. Carriers can take up to a day to post the first one. Package Partner checks again on its own.</p>') +
+        : e.email ? '<p class="muted" style="margin:0;line-height:1.5">Updates appear here as new emails arrive.</p>' : '<p class="muted" style="margin:0;line-height:1.5">No scans yet. Carriers can take up to a day to post the first one. Package Partner checks again on its own.</p>') +
       '</div></div></aside>';
   }
 
@@ -291,7 +324,7 @@
       testRow +
       '<p class="help">' + P.help + ' Stored encrypted on this PC and only sent to ' + esc(name) + '. Need more packages? Upgrade your plan with them; the same key keeps working.</p>' +
       '<p class="form-msg" id="key-msg" role="status"></p></form>' +
-      carriersHtml() +
+      carriersHtml() + emailHtml() +
       '<form class="field" id="home-form" autocomplete="off"><label class="eyebrow strong" for="home-q">Where packages come to</label>' +
       '<div class="row"><input class="input" id="home-q" value="' + esc(s.homeQuery || '') + '" placeholder="ZIP code, or City, State">' +
       '<button class="btn" type="submit">Save</button></div>' +
@@ -302,6 +335,59 @@
       '<label class="toggle"><input type="checkbox" id="opt-auto"' + (s.autoRefresh ? ' checked' : '') + '>Check packages when Package Partner opens and every 2 hours</label>' +
       '<p class="help" style="margin:0;font-size:12px;color:var(--muted);line-height:1.5">Your packages are saved only on this PC.</p>' +
       '</div></div>';
+  }
+
+  const EMAIL_MODES = {
+    shipping: { name: 'Shipping-only inbox', tag: 'MOST PRIVATE', blurb: 'A free Gmail just for shipping emails. Your real inbox forwards them there, so the app never sees your real inbox.' },
+    own: { name: 'My own inbox', blurb: 'Gmail, iCloud, Yahoo or AOL with an app password (never your real password). Only shipping and delivery emails are opened.' },
+    paste: { name: 'Paste only', blurb: 'No email access at all. Paste an Amazon or store email, or the Amazon "Track package" page.' }
+  };
+  let emailPick = null;
+  function emailHtml() {
+    const em = S.settings.email || {};
+    const mode = emailPick || em.mode || 'shipping';
+    const on = !!em.enabled;
+    const cards = Object.keys(EMAIL_MODES).map((id) => {
+      const m = EMAIL_MODES[id];
+      return '<label class="prov' + (id === mode ? ' on' : '') + '"><input type="radio" name="emode" value="' + id + '"' + (id === mode ? ' checked' : '') + '>' +
+        '<span class="pn">' + m.name + '</span>' + (m.tag ? '<span class="pk ok">' + m.tag + '</span>' : '') + '<span class="pb">' + m.blurb + '</span></label>';
+    }).join('');
+    let body = '';
+    if (mode === 'paste') {
+      body = '<p class="help">Use the <b>Paste an Amazon or store email</b> button under the tracking box.' + (on ? ' Switching to paste-only disconnects your email.' : '') + '</p>' +
+        (on ? '<div class="row"><button class="btn danger" type="button" data-emaildisconnect>Disconnect email</button></div>' : '');
+    } else {
+      const steps = mode === 'shipping'
+        ? ['Create a new Gmail just for packages, like <i>yourname.packages@gmail.com</i>. ' + LINK('https://accounts.google.com/signup', 'Create account'),
+          'In that new account, turn on ' + LINK('https://myaccount.google.com/signinoptions/twosv', '2-Step Verification') + ', then make an ' + LINK('https://myaccount.google.com/apppasswords', 'app password') + '.',
+          'In your real email, auto-forward shipping emails to it: ' + LINK('https://support.google.com/mail/answer/10957', 'Gmail steps') + ' · ' + LINK('https://support.microsoft.com/office/turn-on-automatic-forwarding-in-outlook-7f2670a1-7fff-4475-8a3c-5822d63b0c8e', 'Outlook steps') + ' · ' + LINK('https://support.apple.com/guide/icloud/set-up-rules-mm6b1a490a/icloud', 'iCloud steps') + '. Forward everything, or just mail from amazon.com, ups.com, fedex.com and usps.com plus subjects like "shipped" and "delivered".',
+          'Paste the new address and app password below.']
+        : ['Turn on 2-Step Verification for your email.', 'Make an app password: ' + LINK('https://myaccount.google.com/apppasswords', 'Gmail') + ' · ' + LINK('https://support.apple.com/102654', 'iCloud') + ' · ' + LINK('https://help.yahoo.com/kb/SLN15241.html', 'Yahoo') + ' · ' + LINK('https://help.aol.com/articles/Create-and-manage-app-password', 'AOL') + '.', 'Paste your address and the app password below.'];
+      body = '<ol class="steps">' + steps.map((x) => '<li>' + x + '</li>').join('') + '</ol>' +
+        '<form id="email-form" autocomplete="off"><div class="two">' +
+        '<label class="field"><span class="eyebrow">' + (mode === 'shipping' ? 'Shipping inbox address' : 'Email address') + '</span><input class="input" name="address" value="' + esc(em.address || '') + '" placeholder="you@gmail.com"></label>' +
+        '<label class="field"><span class="eyebrow">App password</span><input class="input" name="password" type="password" placeholder="' + (em.hasPass ? 'Saved. Paste a new one to replace it' : '16 letters from your email provider') + '"></label></div>' +
+        '<div class="row"><button class="btn primary" type="submit">' + (on ? 'Save & check' : 'Connect & check') + '</button>' +
+        (on ? '<button class="btn" type="button" data-emailcheck>Check now</button><button class="btn danger" type="button" data-emaildisconnect>Disconnect</button>' : '') + '</div>' +
+        (on ? '<label class="toggle"><input type="checkbox" id="opt-email15"' + (em.every15 !== false ? ' checked' : '') + '>Check email every 15 minutes</label>' : '') +
+        '<p class="form-msg" id="email-msg" role="status">' + (on ? (em.error ? esc(em.error) : '✓ Connected to ' + esc(em.address) + (em.lastCheck ? ' · checked ' + esc(M.fmtAgo(em.lastCheck)) : '')) : '') + '</p></form>' +
+        '<p class="help"><b>Outlook / Hotmail:</b> Microsoft no longer lets apps read Outlook.com with a password, so use the shipping-only Gmail and have Outlook forward to it.</p>';
+    }
+    return '<div class="field email-box"><span class="eyebrow strong">Find packages in your email (optional)</span>' +
+      '<p class="help">Adds packages for you from Amazon and other stores\' shipping emails. Tracking numbers inside them (UPS, USPS, FedEx) are tracked live when you\'ve added that carrier\'s free keys above, so email never uses up your Ship24 monthly limit.</p>' +
+      '<div class="provs" role="radiogroup" aria-label="How to read your email">' + cards + '</div>' + body +
+      '<ul class="promises"><li class="y">Only opens shipping and delivery emails, from the last 30 days</li><li class="y">Reads on this PC. Emails are never uploaded anywhere</li>' +
+      '<li class="y">App password stored encrypted, removable anytime</li><li class="n">Never sends, deletes, moves or marks emails</li><li class="n">Never asks for your real email password</li></ul></div>';
+  }
+
+  function pasteHtml() {
+    return '<div class="modal" role="dialog" aria-modal="true" aria-label="Paste an email" style="width:620px">' +
+      '<div class="ov-head"><h2>Paste an Amazon or store email</h2>' + closeX + '</div>' +
+      '<form class="ov-body" id="paste-form" autocomplete="off">' +
+      '<p class="help">Open the shipping email (or Amazon\'s <b>Track package</b> page), press <b>Ctrl+A</b> then <b>Ctrl+C</b>, and paste it here. Nothing leaves your PC.</p>' +
+      '<label class="sr-only" for="paste-text">Email text</label><textarea class="input" id="paste-text" rows="10" data-autofocus placeholder="Paste the whole email here"></textarea>' +
+      '<div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>Cancel</button><button class="btn primary" type="submit">Add package</button></div>' +
+      '<p class="form-msg" id="paste-msg" role="status"></p></form></div>';
   }
 
   function themesHtml() {
@@ -361,6 +447,7 @@
   // ---------- wiring ----------
   $$('.tabs [role="tab"]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
   $('#btn-settings').addEventListener('click', () => openOverlay('settings'));
+  $('#btn-paste').addEventListener('click', () => openOverlay('paste'));
   $('#btn-themes').addEventListener('click', () => openOverlay('themes'));
   $('#btn-mini').addEventListener('click', () => window.api.openMini());
   $('#btn-zin').addEventListener('click', () => globe.setZoom(globe.zoom * 1.25));
@@ -453,6 +540,19 @@
       msg.textContent = r.ok ? r.value : r.error;
       return;
     }
+    if (t.hasAttribute('data-emailcheck')) {
+      const msg = $('#email-msg'); msg.className = 'form-msg'; msg.textContent = 'Checking your email…';
+      const r = await window.api.emailCheck();
+      msg.className = r.ok ? 'form-msg ok' : 'form-msg err'; msg.textContent = r.ok ? 'Checked. ' + (r.value ? r.value + ' new or updated.' : 'Nothing new.') : r.error;
+      return;
+    }
+    if (t.hasAttribute('data-emaildisconnect')) { await window.api.emailDisconnect(); emailPick = null; renderOverlay(true); return toast('Email disconnected and its app password deleted from this PC.'); }
+    if (t.dataset.tracklive) {
+      t.disabled = true;
+      const r = await window.api.trackLive(t.dataset.tracklive);
+      if (!r.ok) { t.disabled = false; return toast(r.error); }
+      closeOverlay(); return toast('Now tracking it live.');
+    }
     if (t.hasAttribute('data-folder')) return window.api.openThemesFolder();
     if (t.hasAttribute('data-import')) {
       const msg = $('#theme-msg');
@@ -499,6 +599,25 @@
       const m2 = $('#key-msg');
       if (m2) { m2.className = tr.ok ? 'form-msg' : 'form-msg err'; m2.textContent = tr.ok ? 'Saved. ' + tr.value : tr.error; }
     }
+    if (ev.target.id === 'email-form') {
+      ev.preventDefault();
+      const f = ev.target;
+      const msg = $('#email-msg'); msg.className = 'form-msg'; msg.textContent = 'Connecting and reading shipping emails…';
+      const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+      const r = await window.api.emailSave({ mode: emailPick || (S.settings.email && S.settings.email.mode) || 'shipping', address: f.address.value, password: f.password.value });
+      btn.disabled = false;
+      if (r.ok) { emailPick = null; renderOverlay(true); toast('Email connected. ' + (r.value ? 'Found ' + r.value + ' package' + (r.value === 1 ? '' : 's') + '.' : 'No packages in the last 30 days yet.')); }
+      else { const m = $('#email-msg'); m.className = 'form-msg err'; m.textContent = r.error; }
+      return;
+    }
+    if (ev.target.id === 'paste-form') {
+      ev.preventDefault();
+      const msg = $('#paste-msg'); msg.className = 'form-msg'; msg.textContent = 'Reading…';
+      const r = await window.api.emailPaste($('#paste-text').value);
+      if (r.ok) { closeOverlay(); toast('Added from the email.'); }
+      else { msg.className = 'form-msg err'; msg.textContent = r.error; }
+      return;
+    }
     if (ev.target.id === 'rename-form') {
       ev.preventDefault();
       const v = $('#rename-input').value.trim();
@@ -519,6 +638,8 @@
   });
 
   document.addEventListener('change', async (ev) => {
+    if (ev.target.name === 'emode') { emailPick = ev.target.value; renderOverlay(true); return; }
+    if (ev.target.id === 'opt-email15') { window.api.emailOptions({ every15: ev.target.checked }); return; }
     if (ev.target.name === 'prov') { await window.api.saveSettings({ provider: ev.target.value }); renderOverlay(true); return; }
     if (ev.target.id === 'opt-notify') window.api.saveSettings({ notify: ev.target.checked });
     if (ev.target.id === 'opt-auto') window.api.saveSettings({ autoRefresh: ev.target.checked });

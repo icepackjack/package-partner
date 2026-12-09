@@ -23,5 +23,11 @@ contextBridge.exposeInMainWorld('api', {
   openExternal: (url) => call('open:external', url),
   openMini: () => call('mini:open'),
   showMain: () => call('main:show'),
+  emailSave: (cfg) => call('email:save', cfg),
+  emailCheck: () => call('email:check'),
+  emailOptions: (o) => call('email:options', o),
+  emailDisconnect: () => call('email:disconnect'),
+  emailPaste: (text) => call('email:paste', text),
+  trackLive: (id) => call('pkg:trackLive', id),
   setTitleBar: (color, symbolColor) => call('titlebar:set', { color, symbolColor })
 });

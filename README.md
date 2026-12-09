@@ -19,6 +19,7 @@ Free to use with a free [Ship24](https://www.ship24.com/tracking-api) account (1
 - **Notifications** when a package changes status (in transit, out for delivery, delivered).
 - **Themes.** Comes with *Waypoint Dark*, *Vintage Map* and *Neon Night*. Make your own with one copy-paste to any AI chat using [THEME-PROMPT.md](THEME-PROMPT.md).
 - **Free, unlimited UPS / USPS / FedEx tracking** with free developer keys from each carrier. Package Partner spots the carrier from the tracking number and asks the carrier directly.
+- **Amazon and store emails (optional).** Connect an inbox and packages add themselves: Amazon orders show their arrival day, and any UPS / USPS / FedEx tracking number in a store's shipping email (Nike, Target, Best Buy, Etsy…) is tracked live. Or just paste the email in.
 - **Bring your own tracking service.** [Ship24](https://www.ship24.com/tracking-api) (free tier), [17TRACK](https://www.17track.net/en/api), or *any* other tracking API through a custom config that an AI can write for you.
 
 | Closest First | Zoomed to home |
@@ -131,6 +132,45 @@ For safety, a custom config must use `https://` and send every request to one we
 
 ---
 
+## Amazon & store emails (optional)
+
+Amazon doesn't offer a tracking API for shoppers, and its own delivery vans (tracking IDs starting `TBA`) aren't on any carrier's system. So Package Partner reads the **shipping emails** instead, the same idea as [Mail and Packages](https://github.com/moralmunky/home-assistant-mail-and-packages).
+
+- **Amazon orders** appear with their item name and arrival day, sitting on your home pin with an orange **AMAZON** badge and an *Ordered → Shipped → Out for delivery → Delivered* bar that moves as new emails arrive.
+- **Any store's delivery email** (Nike, Target, Best Buy, Etsy, Shopify shops…): the UPS / USPS / FedEx tracking number inside is picked up and tracked live on the globe, labeled like **AMAZON → UPS**.
+- Tracking numbers from email are only tracked automatically with your free [direct carrier keys](#free-unlimited-tracking-straight-from-ups-usps-and-fedex-optional), so email never uses up your Ship24 monthly limit. Without those keys the package still shows from the email, with a **Track live** button.
+
+![Amazon package from email](docs/screenshots/amazon-email.png)
+
+### Three ways to set it up (Settings → *Find packages in your email*)
+
+| Option | What the app can see | Best for |
+|---|---|---|
+| **Shipping-only inbox** (recommended) | Only a separate Gmail that your real email forwards shipping emails to | Anyone who doesn't want an app near their real inbox |
+| **My own inbox** | Shipping and delivery emails in your Gmail, iCloud, Yahoo or AOL, using an app password | People fine with that |
+| **Paste only** | Nothing. You paste an email or Amazon's *Track package* page | Zero email access |
+
+**Shipping-only inbox in 5 minutes:**
+1. [Create a new Gmail](https://accounts.google.com/signup) just for packages, like `yourname.packages@gmail.com`.
+2. In that new account, turn on [2-Step Verification](https://myaccount.google.com/signinoptions/twosv), then make an [app password](https://myaccount.google.com/apppasswords).
+3. In your real email, auto-forward shipping emails to it: [Gmail](https://support.google.com/mail/answer/10957) · [Outlook](https://support.microsoft.com/office/turn-on-automatic-forwarding-in-outlook-7f2670a1-7fff-4475-8a3c-5822d63b0c8e) · [iCloud](https://support.apple.com/guide/icloud/set-up-rules-mm6b1a490a/icloud).
+4. In Package Partner: **Settings → Find packages in your email → Shipping-only inbox**, paste the address and app password, click **Connect & check**.
+
+App password help for your own inbox: [Gmail](https://myaccount.google.com/apppasswords) · [iCloud](https://support.apple.com/102654) · [Yahoo](https://help.yahoo.com/kb/SLN15241.html) · [AOL](https://help.aol.com/articles/Create-and-manage-app-password).
+
+> **Outlook / Hotmail:** Microsoft [turned off password sign-in for email apps](https://support.microsoft.com/office/modern-authentication-methods-now-needed-to-continue-syncing-outlook-email-in-non-microsoft-email-apps-c5d65390-9676-4763-b41f-d7986499a90d) on Outlook.com, so use the shipping-only Gmail and have Outlook forward to it.
+
+### Is it safe?
+Fair question. An app password opens a whole mailbox, which is exactly why the shipping-only inbox exists. Either way, Package Partner:
+- ✓ opens only shipping and delivery emails from the last 30 days, and opens the mailbox **read-only**
+- ✓ reads on your PC. Emails are never uploaded anywhere
+- ✓ stores the app password encrypted, and **Disconnect** deletes it
+- ✓ is open source: the whole email reader is [`emailreader.js`](emailreader.js), about 200 lines
+- ✕ never sends, deletes, moves or marks emails
+- ✕ never asks for your real email password
+
+---
+
 ## Make your own theme with AI
 
 📋 **The full prompt is in [THEME-PROMPT.md](THEME-PROMPT.md).** Copy it into your own AI chat (Claude, ChatGPT, Gemini…), no setup needed.
@@ -155,7 +195,7 @@ Carriers report **scans** (like *"Departed Hong Kong, 9:15 AM"*), not live GPS. 
 
 - Your packages, settings and themes are saved only on your PC, in `%APPDATA%\Package Partner`.
 - API keys are stored encrypted with Windows' built-in protection and only sent to the tracking service they belong to.
-- Tracking numbers go to the tracking service you choose, or straight to UPS / USPS / FedEx when you've added their keys. Place names from scans (like *"Hong Kong"*) and your home ZIP are looked up on [OpenStreetMap Nominatim](https://nominatim.org/) to put them on the map. Nothing else leaves your PC.
+- Tracking numbers go to the tracking service you choose, or straight to UPS / USPS / FedEx when you've added their keys. If you connect an email, it's read on your PC over an encrypted connection straight to your email provider; nothing from it is sent anywhere except tracking numbers to the carrier. Place names from scans (like *"Hong Kong"*) and your home ZIP are looked up on [OpenStreetMap Nominatim](https://nominatim.org/) to put them on the map. Nothing else leaves your PC.
 
 ---
 
@@ -177,6 +217,7 @@ Publishing a new Release on GitHub (for example tag `v1.2.1`) makes GitHub Actio
 | Path | What it is |
 |---|---|
 | `main.js` | App core: windows, saving data, geocoding, themes |
+| `emailreader.js` | Reads shipping emails (read-only) and pulls out Amazon orders and tracking numbers |
 | `providers.js` | Ship24, 17TRACK, custom services, and direct UPS / USPS / FedEx tracking |
 | `preload.js` | The safe bridge between the screens and the core |
 | `renderer/` | The screens: `index.html` + `app.js` (main window), `mini.html` + `mini.js`, `globe.js` (globe + maps), `model.js` (position/progress estimates), `widgets.js` (progress bars, themes) |

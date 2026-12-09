@@ -284,3 +284,15 @@ body[data-upper="1"] .stat .k { text-transform: uppercase; letter-spacing: .08em
 .form-msg.ok { color: var(--success); }
 .steps a, .help a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .steps a:hover, .help a:hover { filter: brightness(1.2); }
+
+/* ---- email & Amazon ---- */
+.paste-btn{width:100%;border-style:dashed;border-color:#FF9900;color:#FFB84D;margin:-6px 0 2px}
+.email-status{font-size:12px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,#3FB86A 14%,var(--panel));border:1px solid color-mix(in srgb,#3FB86A 45%,var(--border));color:var(--text)}
+.email-status.bad{background:color-mix(in srgb,#F0775A 14%,var(--panel));border-color:color-mix(in srgb,#F0775A 45%,var(--border))}
+.badge{flex-shrink:0;font-size:10px;font-weight:700;letter-spacing:.04em;padding:2px 6px;border-radius:4px;background:var(--panel-alt,var(--panel));border:1px solid var(--border);color:var(--text);white-space:nowrap}
+.badge.amz{background:#FF9900;border-color:#FF9900;color:#1A0E00}
+.email-box .provs{grid-template-columns:repeat(3,minmax(0,1fr))}
+.promises{list-style:none;margin:4px 0 0;padding:12px 14px;display:flex;flex-direction:column;gap:6px;font-size:13px;border:1px solid var(--border);border-radius:10px;background:var(--panel)}
+.promises li{display:flex;gap:8px;line-height:1.4}
+.promises li.y::before{content:"✓";color:#3FB86A;font-weight:700}
+.promises li.n::before{content:"✕";color:#F0775A;font-weight:700}
