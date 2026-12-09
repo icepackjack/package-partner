@@ -2,7 +2,7 @@
 
 **A desktop package tracker that puts your deliveries on a spinning globe.** Paste a tracking link, and Package Partner draws the route, flies a little plane (or drives a truck) to where your package probably is right now, and shows how far along it is with progress bars you can restyle with AI-made themes.
 
-Free to use with a free [Ship24](https://www.ship24.com/tracking-api) account (10 packages a month). Runs on Windows. Everything stays on your PC.
+Free to use with a free [Ship24](https://www.ship24.com/tracking-api) account (limited per month). Runs on Windows. Everything stays on your PC.
 
 ![Package Partner globe view](docs/screenshots/globe.png)
 
