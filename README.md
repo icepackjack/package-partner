@@ -18,7 +18,8 @@ Free to use with a free [Ship24](https://www.ship24.com/tracking-api) account (1
 - **Mini tracker.** A small always-on-top window with your next arrival.
 - **Notifications** when a package changes status (in transit, out for delivery, delivered).
 - **Themes.** Comes with *Waypoint Dark*, *Vintage Map* and *Neon Night*. Make your own with one copy-paste to any AI chat using [THEME-PROMPT.md](THEME-PROMPT.md).
-- **Bring your own tracking service.** Ship24 (free tier), 17TRACK, or *any* other tracking API through a custom config that an AI can write for you.
+- **Free, unlimited UPS / USPS / FedEx tracking** with free developer keys from each carrier. Package Partner spots the carrier from the tracking number and asks the carrier directly.
+- **Bring your own tracking service.** [Ship24](https://www.ship24.com/tracking-api) (free tier), [17TRACK](https://www.17track.net/en/api), or *any* other tracking API through a custom config that an AI can write for you.
 
 | Closest First | Zoomed to home |
 |---|---|
@@ -46,15 +47,54 @@ Package Partner opens **Settings** the first time so you can add a tracking key.
 
 Package Partner gets tracking data from a tracking service. Ship24's free **Tracking API** plan covers 10 new packages a month, and checking a package again for updates doesn't use more.
 
-1. Create a free account at **[ship24.com](https://www.ship24.com)** and sign in.
-2. Open the plans page and switch to the **Tracking API** tab at the top.
+1. Create a free account at **[ship24.com](https://www.ship24.com)** and sign in to the [Ship24 dashboard](https://dashboard.ship24.com/).
+2. Open the [plans page](https://www.ship24.com/pricing?product=s24-prod-track-api-shipment) and make sure the **Tracking API** tab at the top is selected.
    > ⚠️ This is the step people miss. The page opens on **"All-in-One Tracking Solution"**, and its free plan **does not include an API key**. Make sure the **Tracking API** tab is selected.
 3. Under **FREE** (10 shipments per month), click **Get started**. No card needed.
-4. In the Ship24 dashboard, go to **Developers → API keys** and click **Copy** next to *Default*. Keys start with `apik_`.
+4. In the Ship24 dashboard, go to [**Developers → API keys**](https://dashboard.ship24.com/integrations/api-keys) and click **Copy** next to *Default*. Keys start with `apik_`.
 5. In Package Partner, open **Settings**, choose **Ship24**, paste the key and click **Save key**. It's tested right away and should say **"Key works."**
 6. Under **Where packages come to**, type your **ZIP code** (or City, State) and click **Save**. That puts a house pin on the map and powers miles-to-go and Closest First.
 
 **Need more than 10 a month?** Upgrade your plan on Ship24's site. Your same key keeps working with the bigger plan.
+
+---
+
+## Free unlimited tracking straight from UPS, USPS and FedEx (optional)
+
+Ship24's free plan covers 10 packages a month. For **UPS, USPS and FedEx** you can skip that limit: each carrier gives out free developer keys, and Package Partner talks to them directly. Paste a tracking number and the app works out the carrier from its format:
+
+| Carrier | Tracking numbers that look like |
+|---|---|
+| UPS | start with `1Z` |
+| USPS | 20–22 digits starting `92`, `93`, `94` or `95`, or ending in `US` |
+| FedEx | 12 or 15 digits, or 22 digits starting `96` |
+
+If you've saved that carrier's keys, it goes straight to the carrier, free with no monthly limit. Anything else (DHL, overseas sellers, or a carrier you haven't added) uses Ship24 / 17TRACK / your custom service. If a carrier ever refuses a package, Package Partner quietly falls back to your tracking service.
+
+Add keys in **Settings → Free direct carrier keys**. Each carrier has a fold-out with these same steps, clickable links, and a **Test** button.
+
+<img src="docs/screenshots/carrier-keys.png" alt="Direct carrier keys in Settings" width="520">
+
+### UPS (easiest to start with)
+1. Sign in at [developer.ups.com](https://developer.ups.com/) with a free [UPS.com account](https://www.ups.com/lasso/signup).
+2. Go to [**Apps → Add App**](https://developer.ups.com/apps), choose *"I want to integrate UPS technology into my business"*, and add the [**Tracking** API](https://developer.ups.com/tag/Tracking).
+3. Copy the **Client ID** and **Client Secret** into Package Partner and click **Save UPS keys**.
+
+UPS may ask you to link a UPS account number with a card on file. Tracking itself is free.
+
+### USPS
+1. Create a free [USPS Business account](https://cop.usps.com/).
+2. Sign in at [developers.usps.com](https://developers.usps.com/), open **Apps** and click **Add App** (see USPS's [getting-started guide](https://developers.usps.com/getting-started)).
+3. Open the app, copy the **Consumer Key** and **Consumer Secret** into Package Partner and click **Save USPS keys**.
+
+USPS may return fewer details for packages you didn't mail yourself. When that happens, Package Partner falls back to your tracking service.
+
+### FedEx
+1. Create a free account at [developer.fedex.com](https://developer.fedex.com/).
+2. Go to [**My Projects → Create API Project**](https://developer.fedex.com/api/en-us/home.html) and pick the [**Track API**](https://developer.fedex.com/api/en-us/catalog/track/docs.html).
+3. Copy the **production** API Key and Secret Key into Package Partner and click **Save FedEx keys**.
+
+FedEx's test keys only return sample data. Production keys need a free FedEx account number.
 
 ---
 
@@ -76,7 +116,7 @@ Tips:
 Open **Settings → Tracking service** to switch. New packages use the service you pick; packages you already added keep the one they were added with.
 
 ### 17TRACK
-1. Sign up for the [17TRACK API](https://www.17track.net/en/api) and copy your **security key** from its dashboard.
+1. Sign up for the [17TRACK API](https://www.17track.net/en/api) and copy your **security key** from the [17TRACK API dashboard](https://api.17track.net/) (Settings → Security key).
 2. In Settings, choose **17TRACK**, paste the key, **Save key**, then **Test key**.
 
 ### Any other service (Custom)
@@ -115,7 +155,7 @@ Carriers report **scans** (like *"Departed Hong Kong, 9:15 AM"*), not live GPS. 
 
 - Your packages, settings and themes are saved only on your PC, in `%APPDATA%\Package Partner`.
 - API keys are stored encrypted with Windows' built-in protection and only sent to the tracking service they belong to.
-- Tracking numbers go to the tracking service you choose. Place names from scans (like *"Hong Kong"*) and your home ZIP are looked up on [OpenStreetMap Nominatim](https://nominatim.org/) to put them on the map. Nothing else leaves your PC.
+- Tracking numbers go to the tracking service you choose, or straight to UPS / USPS / FedEx when you've added their keys. Place names from scans (like *"Hong Kong"*) and your home ZIP are looked up on [OpenStreetMap Nominatim](https://nominatim.org/) to put them on the map. Nothing else leaves your PC.
 
 ---
 
@@ -137,7 +177,7 @@ Publishing a new Release on GitHub (for example tag `v1.2.1`) makes GitHub Actio
 | Path | What it is |
 |---|---|
 | `main.js` | App core: windows, saving data, geocoding, themes |
-| `providers.js` | Ship24, 17TRACK and custom tracking services |
+| `providers.js` | Ship24, 17TRACK, custom services, and direct UPS / USPS / FedEx tracking |
 | `preload.js` | The safe bridge between the screens and the core |
 | `renderer/` | The screens: `index.html` + `app.js` (main window), `mini.html` + `mini.js`, `globe.js` (globe + maps), `model.js` (position/progress estimates), `widgets.js` (progress bars, themes) |
 | `renderer/themes/` | Built-in themes (JSON) |
@@ -168,7 +208,7 @@ If you find a bug, please open an issue. Jack will read it, nod thoughtfully, an
 - [Electron](https://www.electronjs.org/), [D3](https://d3js.org/) and [TopoJSON](https://github.com/topojson/topojson-client)
 - Map shapes: [world-atlas](https://github.com/topojson/world-atlas) (from Natural Earth, public domain) and [us-atlas](https://github.com/topojson/us-atlas) (from the U.S. Census Bureau)
 - Place lookups: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors via Nominatim
-- Package Partner isn't affiliated with Ship24, 17TRACK or any carrier.
+- Package Partner isn't affiliated with Ship24, 17TRACK, UPS, USPS, FedEx or any other carrier.
 
 ## License
 

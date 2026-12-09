@@ -80,7 +80,11 @@ function setKey(provider, raw) {
   db.settings.keys[provider] = safeStorage.isEncryptionAvailable() ? { enc: safeStorage.encryptString(key).toString('base64') } : { plain: key };
 }
 
+const CARRIERS = ['usps', 'ups', 'fedex'];
+const ALL_PROVIDERS = ['ship24', '17track', 'custom', ...CARRIERS];
+
 function providerFor(id) {
+  if (CARRIERS.includes(id)) return providers[id];
   if (id === '17track') return providers.seventeen;
   if (id === 'custom') {
     if (!db.settings.customConfig) throw new Error('Add a custom provider config in Settings first.');
@@ -92,7 +96,7 @@ function providerFor(id) {
 function publicState() {
   const { keys, ...rest } = db.settings;
   const hasKeys = {};
-  for (const id of ['ship24', '17track', 'custom']) hasKeys[id] = !!getKey(id);
+  for (const id of ALL_PROVIDERS) hasKeys[id] = !!getKey(id);
   return {
     settings: { ...rest, hasKeys, hasKey: !!getKey(db.settings.provider), customName: db.settings.customConfig ? db.settings.customConfig.name : null },
     packages: db.packages,
@@ -232,11 +236,26 @@ async function addPackage({ input, name }) {
   const trackingNumber = extractTracking(input);
   if (!trackingNumber) throw new Error("Couldn't find a tracking number in that. Paste the full link or just the number.");
   if (db.packages.some((p) => p.trackingNumber === trackingNumber)) throw new Error('You are already tracking ' + trackingNumber + '.');
-  const providerId = db.settings.provider;
-  const prov = providerFor(providerId);
-  const key = getKey(providerId);
-  if (!key) throw new Error('Add your ' + prov.name + ' API key in Settings first.');
-  const n = await prov.track(key, trackingNumber);
+  // Go straight to USPS / UPS / FedEx when the number is theirs and their keys are saved (free, no monthly limit).
+  // Otherwise use the tracking service picked in Settings.
+  const fallbackId = db.settings.provider;
+  const det = providers.detectCarrier(trackingNumber);
+  let providerId = det && getKey(det.carrier) ? det.carrier : fallbackId;
+  let n;
+  try {
+    const prov = providerFor(providerId);
+    const key = getKey(providerId);
+    if (!key) {
+      throw new Error('Add your ' + prov.name + ' API key in Settings first' +
+        (det ? ', or add free ' + providers[det.carrier].name + ' keys under "Direct carrier keys" (this looks like a ' + providers[det.carrier].name + ' number).' : '.'));
+    }
+    n = await prov.track(key, providerId === (det && det.carrier) ? det.number : trackingNumber);
+  } catch (e) {
+    if (CARRIERS.includes(providerId) && getKey(fallbackId) && fallbackId !== providerId) {
+      providerId = fallbackId;
+      n = await providerFor(fallbackId).track(getKey(fallbackId), trackingNumber);
+    } else throw e;
+  }
   const isUrl = /^https?:\/\//i.test(String(input).trim());
   const pkg = {
     id: crypto.randomUUID(),
@@ -287,7 +306,7 @@ async function refreshAll(onlyStale) {
   broadcast();
 }
 
-function anyKey() { return ['ship24', '17track', 'custom'].some((id) => getKey(id)); }
+function anyKey() { return ALL_PROVIDERS.some((id) => getKey(id)); }
 
 // ---------- themes ----------
 const ENUMS = {
@@ -441,7 +460,13 @@ ipcMain.handle('pkg:rename', wrap(({ id, name }) => {
 }));
 ipcMain.handle('settings:save', wrap(async (s) => {
   if (typeof s.provider === 'string' && ['ship24', '17track', 'custom'].includes(s.provider)) db.settings.provider = s.provider;
-  if (typeof s.apiKey === 'string') setKey(s.keyFor || db.settings.provider, s.apiKey);
+  if (typeof s.apiKey === 'string') {
+    const target = s.keyFor && ALL_PROVIDERS.includes(s.keyFor) ? s.keyFor : db.settings.provider;
+    if (CARRIERS.includes(target)) {
+      const [id, secret] = String(s.apiKey).split('::').map((x) => providers.cleanKey(x));
+      setKey(target, id && secret ? id + '::' + secret : '');
+    } else setKey(target, s.apiKey);
+  }
   if (typeof s.notify === 'boolean') db.settings.notify = s.notify;
   if (typeof s.autoRefresh === 'boolean') db.settings.autoRefresh = s.autoRefresh;
   if (typeof s.themeId === 'string') db.settings.themeId = s.themeId.slice(0, 40);

@@ -25,7 +25,7 @@ function inferMilestone(text) {
   if (/exception|returned to sender|return to sender|damaged|lost|held|expired/.test(t)) return 'exception';
   if (/label (created|printed)|info(rmation)? received|pre-?shipment|shipment information|electronic notification|inforeceived|order (processed|received)/.test(t)) return 'info_received';
   if (/not ?found|no information|pending/.test(t)) return 'pending';
-  if (/transit|depart|arriv|process|picked up|accepted|shipped|in route|en route|customs|sorting|facility|hub|intransit|pickup/.test(t)) return 'in_transit';
+  if (/transit|depart|arriv|process|picked up|accepted|shipped|in route|en route|customs|sorting|facility|hub|intransit|pickup|possession|acceptance|origin scan|on the way/.test(t)) return 'in_transit';
   return null;
 }
 
@@ -307,4 +307,235 @@ function makeCustom(cfg) {
   };
 }
 
-module.exports = { ship24, seventeen, makeCustom, validateCustom, cleanKey, inferMilestone, MILESTONES };
+// ---------------- Direct carriers (free developer keys, no monthly limit) ----------------
+// Each key is saved as "clientId::clientSecret".
+function splitKey(key, name) {
+  const [id, secret] = String(key || '').split('::');
+  if (!id || !secret) throw new Error('Add both the ' + name + ' and its secret in Settings.');
+  return { id, secret };
+}
+
+const tokens = {};
+async function getToken(carrier, key, fetchToken) {
+  const t = tokens[carrier];
+  if (t && t.key === key && t.exp > Date.now() + 60000) return t.token;
+  const { token, ttl } = await fetchToken();
+  tokens[carrier] = { key, token, exp: Date.now() + Math.max(300, ttl || 3000) * 1000 };
+  return token;
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+function upsTime(d, t) {
+  if (!d || d.length !== 8) return null;
+  const tt = t && t.length >= 4 ? t.padEnd(6, '0') : '';
+  return d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8) + (tt ? 'T' + tt.slice(0, 2) + ':' + tt.slice(2, 4) + ':' + tt.slice(4, 6) : '');
+}
+const place = (city, state, country) => [city, state, country].filter(Boolean).join(', ') || null;
+
+const usps = {
+  id: 'usps',
+  name: 'USPS',
+  async token(key) {
+    const { id, secret } = splitKey(key, 'USPS Consumer Key');
+    return getToken('usps', key, async () => {
+      const { res, json } = await httpJson('USPS', 'https://apis.usps.com/oauth2/v3/token', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ client_id: id, client_secret: secret, grant_type: 'client_credentials' })
+      });
+      if (!res.ok || !json || !json.access_token) throw new Error('USPS did not accept the Consumer Key/Secret (' + res.status + (json && (json.error_description || json.error) ? ': ' + (json.error_description || json.error) : '') + ').');
+      return { token: json.access_token, ttl: +json.expires_in };
+    });
+  },
+  normalize(j, number) {
+    const evs = (j.trackingEvents || []).map((e) => ({
+      time: e.eventTimestamp || e.GMTTimestamp || null,
+      status: e.eventType || e.event || '',
+      location: place(e.eventCity, e.eventState, e.eventCountry && e.eventCountry !== 'US' ? e.eventCountry : 'US'),
+      milestone: inferMilestone(e.eventType)
+    })).sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')));
+    const milestone = inferMilestone(j.statusCategory) || inferMilestone(j.status) || (evs[0] && evs[0].milestone) || (evs.length ? 'in_transit' : 'pending');
+    return {
+      ref: number,
+      courier: 'USPS',
+      milestone,
+      statusText: j.statusSummary || j.status || (evs[0] && evs[0].status) || "Waiting for USPS's first scan",
+      originCC: 'US',
+      destCC: 'US',
+      recipientPlace: [j.destinationCity, j.destinationState, j.destinationZIP].filter(Boolean).join(', '),
+      eta: j.expectedDeliveryDate || j.expectedDeliveryTimeStamp || j.predictedDeliveryDate || (j.expectedDeliveryTime && j.expectedDeliveryDate) || null,
+      service: j.mailClass || null,
+      weight: null,
+      deliveredAt: milestone === 'delivered' && evs[0] ? evs[0].time : null,
+      events: evs
+    };
+  },
+  async get(key, number) {
+    const token = await this.token(key);
+    const { res, json } = await httpJson('USPS', 'https://apis.usps.com/tracking/v3/tracking/' + encodeURIComponent(number) + '?expand=DETAIL', {
+      method: 'GET', headers: { Authorization: 'Bearer ' + token }
+    });
+    if (res.status === 401 || res.status === 403) { delete tokens.usps; throw new Error('USPS refused the request (' + res.status + '). Make sure your USPS app has Tracking access.'); }
+    if (!res.ok || !json) throw new Error('USPS error ' + res.status + (json && json.error ? ': ' + (json.error.message || JSON.stringify(json.error)) : ''));
+    return this.normalize(json, number);
+  },
+  async track(key, number) { return this.get(key, number); },
+  async refresh(key, pkg) { return this.get(key, pkg.ref || pkg.trackingNumber); },
+  async test(key) { await this.token(key); return 'USPS keys work.'; }
+};
+
+const UPS_TYPE = { D: 'delivered', X: 'exception', M: 'info_received', P: 'in_transit', I: 'in_transit', O: 'out_for_delivery' };
+const ups = {
+  id: 'ups',
+  name: 'UPS',
+  async token(key) {
+    const { id, secret } = splitKey(key, 'UPS Client ID');
+    return getToken('ups', key, async () => {
+      const { res, json } = await httpJson('UPS', 'https://onlinetools.ups.com/security/v1/oauth/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: 'Basic ' + Buffer.from(id + ':' + secret).toString('base64') },
+        body: 'grant_type=client_credentials'
+      });
+      if (!res.ok || !json || !json.access_token) {
+        const m = json && json.response && json.response.errors && json.response.errors[0] && json.response.errors[0].message;
+        throw new Error('UPS did not accept the Client ID/Secret (' + res.status + (m ? ': ' + m : '') + ').');
+      }
+      return { token: json.access_token, ttl: +json.expires_in };
+    });
+  },
+  normalize(j, number) {
+    const sh = (j.trackResponse && j.trackResponse.shipment && j.trackResponse.shipment[0]) || {};
+    if (sh.warnings && sh.warnings[0] && !sh.package) throw new Error('UPS: ' + (sh.warnings[0].message || 'tracking number not found'));
+    const pk = (sh.package && sh.package[0]) || {};
+    const evs = (pk.activity || []).map((a) => {
+      const ad = (a.location && a.location.address) || {};
+      const st = a.status || {};
+      return {
+        time: upsTime(a.date, a.time),
+        status: st.description ? st.description.trim() : '',
+        location: place(ad.city, ad.stateProvince, ad.countryCode || ad.country),
+        milestone: inferMilestone(st.description) || UPS_TYPE[st.type] || null
+      };
+    }).sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')));
+    const cur = pk.currentStatus || {};
+    const dd = pk.deliveryDate || [];
+    const del = dd.find((d) => d.type === 'DEL');
+    const est = dd.find((d) => d.type === 'SDD' || d.type === 'RDD' || d.type === 'EDD') || (!del && dd[0]);
+    const endT = pk.deliveryTime && pk.deliveryTime.endTime;
+    const addr = (type) => ((pk.packageAddress || []).find((x) => x.type === type) || {}).address || {};
+    const dest = addr('DESTINATION');
+    const orig = addr('ORIGIN');
+    const milestone = (del ? 'delivered' : null) || inferMilestone(cur.description) || (evs[0] && evs[0].milestone) || (evs.length ? 'in_transit' : 'pending');
+    const w = pk.weight;
+    return {
+      ref: number,
+      courier: 'UPS',
+      milestone,
+      statusText: (cur.description || (evs[0] && evs[0].status) || "Waiting for UPS's first scan").trim(),
+      originCC: orig.countryCode || orig.country || null,
+      destCC: dest.countryCode || dest.country || null,
+      recipientPlace: [dest.city, dest.stateProvince, dest.postalCode].filter(Boolean).join(', '),
+      eta: est ? upsTime(est.date, endT) : null,
+      service: (pk.service && pk.service.description) || null,
+      weight: w && w.weight ? w.weight + ' ' + (w.unitOfMeasurement || '').toLowerCase() : null,
+      deliveredAt: del ? upsTime(del.date, endT) : (milestone === 'delivered' && evs[0] ? evs[0].time : null),
+      events: evs
+    };
+  },
+  async get(key, number) {
+    const token = await this.token(key);
+    const { res, json } = await httpJson('UPS', 'https://onlinetools.ups.com/api/track/v1/details/' + encodeURIComponent(number) + '?locale=en_US&returnSignature=false', {
+      method: 'GET',
+      headers: { Authorization: 'Bearer ' + token, transId: Math.random().toString(36).slice(2, 14), transactionSrc: 'PackagePartner' }
+    });
+    if (res.status === 401) { delete tokens.ups; throw new Error('UPS refused the request (401). Make sure your UPS app has the Tracking API added.'); }
+    if (!res.ok || !json) {
+      const m = json && json.response && json.response.errors && json.response.errors[0] && json.response.errors[0].message;
+      throw new Error('UPS error ' + res.status + (m ? ': ' + m : ''));
+    }
+    return this.normalize(json, number);
+  },
+  async track(key, number) { return this.get(key, number); },
+  async refresh(key, pkg) { return this.get(key, pkg.ref || pkg.trackingNumber); },
+  async test(key) { await this.token(key); return 'UPS keys work.'; }
+};
+
+const FDX_CODE = { DL: 'delivered', OD: 'out_for_delivery', IT: 'in_transit', PU: 'in_transit', AR: 'in_transit', DP: 'in_transit', OC: 'info_received', IN: 'info_received', DE: 'exception', DY: 'exception', CA: 'exception', SE: 'exception', RS: 'exception', HL: 'available_for_pickup', HP: 'available_for_pickup', DF: 'failed_attempt' };
+const fedex = {
+  id: 'fedex',
+  name: 'FedEx',
+  async token(key) {
+    const { id, secret } = splitKey(key, 'FedEx API Key');
+    return getToken('fedex', key, async () => {
+      const { res, json } = await httpJson('FedEx', 'https://apis.fedex.com/oauth/token', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'grant_type=client_credentials&client_id=' + encodeURIComponent(id) + '&client_secret=' + encodeURIComponent(secret)
+      });
+      if (!res.ok || !json || !json.access_token) {
+        const m = json && json.errors && json.errors[0] && json.errors[0].message;
+        throw new Error('FedEx did not accept the API Key/Secret (' + res.status + (m ? ': ' + m : '') + '). Use your production keys.');
+      }
+      return { token: json.access_token, ttl: +json.expires_in };
+    });
+  },
+  normalize(j, number) {
+    const tr = (((j.output || {}).completeTrackResults || [])[0] || {}).trackResults;
+    const r = (tr && tr[0]) || {};
+    if (r.error && !r.scanEvents) throw new Error('FedEx: ' + (r.error.message || 'tracking number not found'));
+    const map = (code, text) => FDX_CODE[code] || inferMilestone(text);
+    const evs = (r.scanEvents || []).map((e) => {
+      const a = e.scanLocation || {};
+      return { time: e.date || null, status: e.eventDescription || '', location: place(a.city, a.stateOrProvinceCode, a.countryCode), milestone: map(e.derivedStatusCode || e.eventType, e.eventDescription) };
+    }).sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')));
+    const ls = r.latestStatusDetail || {};
+    const when = (type) => ((r.dateAndTimes || []).find((d) => d.type === type) || {}).dateTime || null;
+    const ra = (r.recipientInformation && r.recipientInformation.address) || (r.destinationLocation && r.destinationLocation.locationContactAndAddress && r.destinationLocation.locationContactAndAddress.address) || {};
+    const sa = (r.shipperInformation && r.shipperInformation.address) || (r.originLocation && r.originLocation.locationContactAndAddress && r.originLocation.locationContactAndAddress.address) || {};
+    const milestone = map(ls.derivedCode || ls.code, ls.description || ls.statusByLocale) || (evs[0] && evs[0].milestone) || (evs.length ? 'in_transit' : 'pending');
+    const win = r.estimatedDeliveryTimeWindow && r.estimatedDeliveryTimeWindow.window;
+    const w = r.packageDetails && r.packageDetails.weightAndDimensions && r.packageDetails.weightAndDimensions.weight && r.packageDetails.weightAndDimensions.weight[0];
+    return {
+      ref: number,
+      courier: 'FedEx',
+      milestone,
+      statusText: ls.description || ls.statusByLocale || (evs[0] && evs[0].status) || "Waiting for FedEx's first scan",
+      originCC: sa.countryCode || null,
+      destCC: ra.countryCode || null,
+      recipientPlace: [ra.city, ra.stateOrProvinceCode, ra.postalCode].filter(Boolean).join(', '),
+      eta: when('ESTIMATED_DELIVERY') || (win && (win.ends || win.begins)) || null,
+      service: (r.serviceDetail && r.serviceDetail.description) || null,
+      weight: w ? w.value + ' ' + String(w.unit || '').toLowerCase() : null,
+      deliveredAt: when('ACTUAL_DELIVERY'),
+      events: evs
+    };
+  },
+  async get(key, number) {
+    const token = await this.token(key);
+    const { res, json } = await httpJson('FedEx', 'https://apis.fedex.com/track/v1/trackingnumbers', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'X-locale': 'en_US' },
+      body: JSON.stringify({ includeDetailedScans: true, trackingInfo: [{ trackingNumberInfo: { trackingNumber: number } }] })
+    });
+    if (res.status === 401) { delete tokens.fedex; throw new Error('FedEx refused the request (401). Make sure your FedEx project includes the Track API.'); }
+    if (!res.ok || !json) {
+      const m = json && json.errors && json.errors[0] && json.errors[0].message;
+      throw new Error('FedEx error ' + res.status + (m ? ': ' + m : ''));
+    }
+    return this.normalize(json, number);
+  },
+  async track(key, number) { return this.get(key, number); },
+  async refresh(key, pkg) { return this.get(key, pkg.ref || pkg.trackingNumber); },
+  async test(key) { await this.token(key); return 'FedEx keys work.'; }
+};
+
+// Which carrier a tracking number belongs to, from its format. Null when unsure.
+function detectCarrier(raw) {
+  let n = String(raw || '').toUpperCase().replace(/[\s-]/g, '');
+  const m420 = /^420\d{5}(?:\d{4})?(9[1-5]\d{18,24})$/.exec(n);
+  if (m420) n = m420[1];
+  if (/^1Z[0-9A-Z]{16}$/.test(n)) return { carrier: 'ups', number: n };
+  if (/^96\d{20}$/.test(n) || /^\d{12}$/.test(n) || /^\d{15}$/.test(n)) return { carrier: 'fedex', number: n };
+  if (/^9[1-5]\d{18,24}$/.test(n) || /^7\d{19}$/.test(n) || /^82\d{8}$/.test(n) || /^[A-Z]{2}\d{9}US$/.test(n)) return { carrier: 'usps', number: n };
+  return null;
+}
+
+module.exports = { ship24, seventeen, usps, ups, fedex, detectCarrier, makeCustom, validateCustom, cleanKey, inferMilestone, MILESTONES };

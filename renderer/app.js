@@ -216,11 +216,42 @@
       '<div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>Cancel</button><button class="btn primary" type="submit">Save name</button></div></form></div>';
   }
 
+  const LINK = (url, text) => '<a href="#" data-ext="' + url + '">' + text + '</a>';
   const PROVIDERS = {
-    ship24: { name: 'Ship24', blurb: '10 free packages a month. Paid plans if you need more.', help: 'Ship24 dashboard > Developers > API keys > Copy. Pick the free "Tracking API" plan (not "All-in-One").', url: 'https://www.ship24.com/tracking-api' },
-    '17track': { name: '17TRACK', blurb: 'Free trial credits, then paid plans. Covers 3,000+ carriers.', help: '17TRACK API dashboard > Settings > Security key.', url: 'https://www.17track.net/en/api' },
-    custom: { name: 'Custom', blurb: 'Any other tracking service. An AI can write the setup for you.', help: 'The API key from your tracking service.', url: '' }
+    ship24: { name: 'Ship24', blurb: '10 free packages a month. Paid plans if you need more.', help: 'Pick the free ' + LINK('https://www.ship24.com/pricing?product=s24-prod-track-api-shipment', '<b>Tracking API</b> plan') + ' (not "All-in-One"), then go to ' + LINK('https://dashboard.ship24.com/integrations/api-keys', 'Ship24 dashboard → Developers → API keys') + ' and click Copy.', url: 'https://www.ship24.com/tracking-api' },
+    '17track': { name: '17TRACK', blurb: 'Free trial credits, then paid plans. Covers 3,000+ carriers.', help: 'Sign up for the ' + LINK('https://www.17track.net/en/api', '17TRACK API') + ', then copy your security key from the ' + LINK('https://api.17track.net/', '17TRACK API dashboard') + ' (Settings → Security key).', url: 'https://www.17track.net/en/api' },
+    custom: { name: 'Custom', blurb: 'Any other tracking service. An AI can write the setup for you.', help: 'The API key from your tracking service.', url: '' },
+    usps: { name: 'USPS' }, ups: { name: 'UPS' }, fedex: { name: 'FedEx' }
   };
+  const CARRIER_SETUP = {
+    ups: { name: 'UPS', fmt: 'Numbers starting 1Z', idLabel: 'Client ID', secretLabel: 'Client Secret', url: 'https://developer.ups.com/',
+      steps: ['Sign in at ' + LINK('https://developer.ups.com/', '<b>developer.ups.com</b>') + ' with a free ' + LINK('https://www.ups.com/lasso/signup', 'UPS.com account') + '.', 'Go to ' + LINK('https://developer.ups.com/apps', '<b>Apps → Add App</b>') + ', choose <i>"I want to integrate UPS technology into my business"</i>, and add the ' + LINK('https://developer.ups.com/tag/Tracking', '<b>Tracking</b> API') + '.', 'Copy the <b>Client ID</b> and <b>Client Secret</b> here.'],
+      note: 'UPS may ask you to link a UPS account number with a card on file. Tracking itself is free.' },
+    usps: { name: 'USPS', fmt: 'Numbers starting 92, 93, 94, 95 or ending in US', idLabel: 'Consumer Key', secretLabel: 'Consumer Secret', url: 'https://developers.usps.com/getting-started',
+      steps: ['Create a free ' + LINK('https://cop.usps.com/', '<b>USPS Business account</b>') + '.', 'Sign in at ' + LINK('https://developers.usps.com/', '<b>developers.usps.com</b>') + ', open <b>Apps</b> and click <b>Add App</b> (' + LINK('https://developers.usps.com/getting-started', 'getting-started guide') + ').', 'Open the app and copy the <b>Consumer Key</b> and <b>Consumer Secret</b> here.'],
+      note: 'If USPS returns fewer details for packages you didn\'t mail yourself, Package Partner falls back to your tracking service.' },
+    fedex: { name: 'FedEx', fmt: '12 or 15 digits, or 22 digits starting 96', idLabel: 'API Key', secretLabel: 'Secret Key', url: 'https://developer.fedex.com/',
+      steps: ['Create a free account at ' + LINK('https://developer.fedex.com/', '<b>developer.fedex.com</b>') + '.', 'Go to ' + LINK('https://developer.fedex.com/api/en-us/home.html', '<b>My Projects → Create API Project</b>') + ' and pick the ' + LINK('https://developer.fedex.com/api/en-us/catalog/track/docs.html', '<b>Track API</b>') + '.', 'Copy the <b>production</b> API Key and Secret Key here.'],
+      note: 'Test keys only return sample data. Production keys need a free FedEx account number.' }
+  };
+
+  function carriersHtml() {
+    const hk = S.settings.hasKeys || {};
+    return '<div class="field"><span class="eyebrow strong">Free direct carrier keys (optional)</span>' +
+      '<p class="help">Add free developer keys from UPS, USPS or FedEx and their packages are tracked straight from the carrier, with no monthly limit. Package Partner spots the carrier from the tracking number. Everything else still uses the tracking service above.</p>' +
+      '<div class="carriers">' + Object.keys(CARRIER_SETUP).map((id) => {
+        const c = CARRIER_SETUP[id];
+        const on = !!hk[id];
+        return '<details class="carrier"' + (on ? '' : '') + '><summary><span class="cn">' + c.name + '</span><span class="cf">' + esc(c.fmt) + '</span><span class="pk ' + (on ? 'ok' : '') + '">' + (on ? 'Connected' : 'Not set up') + '</span></summary>' +
+          '<div class="carrier-body"><ol class="steps">' + c.steps.map((x) => '<li>' + x + '</li>').join('') + '</ol>' +
+          '<p class="help">' + esc(c.note) + ' ' + LINK(c.url, 'Open the ' + c.name + ' developer site') + '.</p>' +
+          '<form class="carrier-form" data-carrier="' + id + '" autocomplete="off"><div class="two">' +
+          '<label class="field"><span class="eyebrow">' + c.idLabel + '</span><input class="input" name="cid" type="password" placeholder="' + (on ? 'Saved' : 'Paste ' + c.idLabel) + '"></label>' +
+          '<label class="field"><span class="eyebrow">' + c.secretLabel + '</span><input class="input" name="csecret" type="password" placeholder="' + (on ? 'Saved' : 'Paste ' + c.secretLabel) + '"></label></div>' +
+          '<div class="row"><button class="btn primary" type="submit">Save ' + c.name + ' keys</button>' + (on ? '<button class="btn" type="button" data-testcarrier="' + id + '">Test</button><button class="btn danger" type="button" data-removecarrier="' + id + '">Remove</button>' : '') + '</div>' +
+          '<p class="form-msg" data-msg="' + id + '" role="status"></p></form></div></details>';
+      }).join('') + '</div></div>';
+  }
   const closeX = '<button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>';
 
   function settingsHtml() {
@@ -229,7 +260,7 @@
     const P = PROVIDERS[cur];
     const name = cur === 'custom' ? (s.customName || 'Custom') : P.name;
     const has = (s.hasKeys || {})[cur];
-    const cards = Object.keys(PROVIDERS).map((id) => {
+    const cards = ['ship24', '17track', 'custom'].map((id) => {
       const p = PROVIDERS[id];
       const label = id === 'custom' && s.customName ? 'Custom: ' + s.customName : p.name;
       return '<label class="prov' + (id === cur ? ' on' : '') + '"><input type="radio" name="prov" value="' + id + '"' + (id === cur ? ' checked' : '') + '>' +
@@ -258,12 +289,13 @@
       '<div class="row"><input class="input" id="api-key" type="password" data-autofocus placeholder="' + (has ? 'Saved. Paste a new key to replace it' : 'Paste your ' + esc(name) + ' API key') + '">' +
       '<button class="btn primary" type="submit">Save key</button>' + (has && cur !== 'custom' ? '<button class="btn" type="button" data-testkey>Test key</button>' : '') + '</div>' +
       testRow +
-      '<p class="help">' + esc(P.help) + (P.url ? ' <a href="#" data-ext="' + esc(P.url) + '">Get a key</a>.' : '') + ' Stored encrypted on this PC and only sent to ' + esc(name) + '. Need more packages? Upgrade your plan with them; the same key keeps working.</p>' +
+      '<p class="help">' + P.help + ' Stored encrypted on this PC and only sent to ' + esc(name) + '. Need more packages? Upgrade your plan with them; the same key keeps working.</p>' +
       '<p class="form-msg" id="key-msg" role="status"></p></form>' +
+      carriersHtml() +
       '<form class="field" id="home-form" autocomplete="off"><label class="eyebrow strong" for="home-q">Where packages come to</label>' +
       '<div class="row"><input class="input" id="home-q" value="' + esc(s.homeQuery || '') + '" placeholder="ZIP code, or City, State">' +
       '<button class="btn" type="submit">Save</button></div>' +
-      '<p class="help">Puts a house pin on the map and powers miles-to-go and Closest First. Only the place name is looked up on OpenStreetMap.</p><p class="form-msg" id="home-msg" role="status">' +
+      '<p class="help">Puts a house pin on the map and powers miles-to-go and Closest First. Only the place name is looked up on ' + LINK('https://www.openstreetmap.org/copyright', 'OpenStreetMap') + '.</p><p class="form-msg" id="home-msg" role="status">' +
       (s.home ? 'Set to ' + esc(s.home.label) + '.' : '') + '</p></form>' +
       '<div class="divider"></div>' +
       '<label class="toggle"><input type="checkbox" id="opt-notify"' + (s.notify ? ' checked' : '') + '>Show a Windows notification when a package changes status</label>' +
@@ -401,6 +433,15 @@
       else { msg.className = 'form-msg err'; msg.textContent = r.error; }
       return;
     }
+    if (t.dataset.testcarrier) {
+      const id = t.dataset.testcarrier;
+      const msg = document.querySelector('[data-msg="' + id + '"]');
+      msg.className = 'form-msg'; msg.textContent = 'Checking…';
+      const r = await window.api.testKey(id);
+      msg.className = r.ok ? 'form-msg ok' : 'form-msg err'; msg.textContent = r.ok ? r.value : r.error;
+      return;
+    }
+    if (t.dataset.removecarrier) { await window.api.saveSettings({ apiKey: '', keyFor: t.dataset.removecarrier }); renderOverlay(true); return; }
     if (t.hasAttribute('data-clearcustom')) { await window.api.clearCustom(); renderOverlay(true); return; }
     if (t.hasAttribute('data-testkey')) {
       const msg = $('#key-msg');
@@ -422,6 +463,28 @@
   });
 
   document.addEventListener('submit', async (ev) => {
+    if (ev.target.matches('.carrier-form')) {
+      ev.preventDefault();
+      const f = ev.target;
+      const id = f.dataset.carrier;
+      const cid = f.cid.value.trim();
+      const sec = f.csecret.value.trim();
+      const msg = f.querySelector('[data-msg]');
+      if (!cid || !sec) { msg.className = 'form-msg err'; msg.textContent = 'Paste both boxes first.'; return; }
+      msg.className = 'form-msg'; msg.textContent = 'Saving and checking with ' + CARRIER_SETUP[id].name + '…';
+      const r = await window.api.saveSettings({ apiKey: cid + '::' + sec, keyFor: id });
+      if (!r.ok) { msg.className = 'form-msg err'; msg.textContent = r.error; return; }
+      const tr = await window.api.testKey(id);
+      renderOverlay(true);
+      const box = document.querySelector('.carrier-form[data-carrier="' + id + '"]');
+      if (box) {
+        box.closest('details').open = true;
+        const m2 = box.querySelector('[data-msg]');
+        m2.className = tr.ok ? 'form-msg ok' : 'form-msg err';
+        m2.textContent = tr.ok ? 'Saved. ' + tr.value : tr.error;
+      }
+      return;
+    }
     if (ev.target.id === 'key-form') {
       ev.preventDefault();
       const v = $('#api-key').value.trim();
