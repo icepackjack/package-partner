@@ -203,6 +203,21 @@ The globe, the plane, the trucks, the progress bars, the radar he rejected, the 
 
 If you find a bug, please open an issue. Jack will read it, nod thoughtfully, and paste it into a chat window.
 
+## Thanks & inspiration
+
+Package Partner's code is its own, but its ideas came from studying these open-source projects. Huge thanks to their authors. Go give them a star:
+
+| Project | By | What we learned from it |
+|---|---|---|
+| [PackageMate](https://github.com/jat255/PackageMate) | [@jat255](https://github.com/jat255) | Self-hosted tracking straight from carrier APIs (USPS, UPS, FedEx), the idea behind our free direct carrier keys |
+| [PackageTrackr](https://github.com/DriftSolutions/PackageTrackr) | [DriftSolutions](https://github.com/DriftSolutions) | Using 17TRACK as a tracking source, matching tracking-number formats to carriers, and reading Amazon order emails |
+| [LibreTrack](https://github.com/proninyaroslav/libretrack) | [@proninyaroslav](https://github.com/proninyaroslav) | A private tracker that talks to carriers from your own device, no middleman |
+| [packagetracker](https://github.com/alertedsnake/packagetracker) | [@alertedsnake](https://github.com/alertedsnake) | One interface for FedEx, UPS and USPS accounts |
+| [shipment-tracker](https://github.com/sauladam/shipment-tracker) | [@sauladam](https://github.com/sauladam) | How carrier status wording maps to "in transit / delivered", and why reading carrier websites directly is fragile |
+| [Mail and Packages](https://github.com/moralmunky/home-assistant-mail-and-packages) | [@moralmunky](https://github.com/moralmunky) and [@firstof9](https://github.com/firstof9) | Finding deliveries by reading shipping emails locally, including Amazon |
+
+Also browsed: GitHub's [package-tracking](https://github.com/topics/package-tracking), [parcel-tracking](https://github.com/topics/parcel-tracking) and [courier-tracking](https://github.com/topics/courier-tracking) topics.
+
 ## Credits
 
 - [Electron](https://www.electronjs.org/), [D3](https://d3js.org/) and [TopoJSON](https://github.com/topojson/topojson-client)
