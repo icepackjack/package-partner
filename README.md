@@ -17,7 +17,7 @@ Free to use with a free [Ship24](https://www.ship24.com/tracking-api) account (1
 - **Package details.** Countdown, miles to go, and the full scan history.
 - **Mini tracker.** A small always-on-top window with your next arrival.
 - **Notifications** when a package changes status (in transit, out for delivery, delivered).
-- **Themes.** Comes with *Waypoint Dark*, *Vintage Map* and *Neon Night*. Make your own with one copy-paste to any AI chat.
+- **Themes.** Comes with *Waypoint Dark*, *Vintage Map* and *Neon Night*. Make your own with one copy-paste to any AI chat using [THEME-PROMPT.md](THEME-PROMPT.md).
 - **Bring your own tracking service.** Ship24 (free tier), 17TRACK, or *any* other tracking API through a custom config that an AI can write for you.
 
 | Closest First | Zoomed to home |
@@ -82,7 +82,7 @@ Open **Settings → Tracking service** to switch. New packages use the service y
 ### Any other service (Custom)
 Package Partner can talk to almost any tracking API through a small JSON config, and an AI can write it for you:
 
-1. In Settings, choose **Custom** and click **Copy AI prompt**.
+1. In Settings, choose **Custom** and click **Copy AI prompt**, or copy it from [PROVIDER-PROMPT.md](PROVIDER-PROMPT.md).
 2. Paste it into Claude (or any AI chat), along with the name of your tracking service and a link to its API docs.
 3. Paste the AI's reply into the box and click **Use this config**.
 4. Paste that service's API key, click **Save key**, then type a real tracking number and click **Test**.
@@ -93,9 +93,13 @@ For safety, a custom config must use `https://` and send every request to one we
 
 ## Make your own theme with AI
 
-1. Click **Themes → Copy AI prompt**.
+📋 **The full prompt is in [THEME-PROMPT.md](THEME-PROMPT.md).** Copy it into your own AI chat (Claude, ChatGPT, Gemini…), no setup needed.
+
+1. Click **Themes → Copy AI prompt**, or copy it from [THEME-PROMPT.md](THEME-PROMPT.md).
 2. Paste it into Claude (or any AI chat) and replace the idea line with your vibe, like *"80s arcade"*, *"deep sea submarine"*, or *"surprise me"*.
 3. Paste the reply back into the Themes window and click **Import theme**.
+
+Share a theme by clicking **Copy current theme** and posting the JSON. Anyone can import it.
 
 A theme can change colors, fonts, a 3D globe or a flat map, land texture, plane style, route style, map markers, background, corner roundness, and the progress-bar style. There are 7 bar styles: segmented, solid, stripes, ink-trail, dots, ruler and ring.
 
@@ -138,6 +142,7 @@ Pushing a tag like `v1.2.0` makes GitHub Actions build the Windows zip and attac
 | `renderer/` | The screens: `index.html` + `app.js` (main window), `mini.html` + `mini.js`, `globe.js` (globe + maps), `model.js` (position/progress estimates), `widgets.js` (progress bars, themes) |
 | `renderer/themes/` | Built-in themes (JSON) |
 | `renderer/lib/` | Bundled map libraries and map data |
+| `THEME-PROMPT.md`, `PROVIDER-PROMPT.md` | Copy-paste AI prompts (regenerate with `node scripts/make-prompts.js`) |
 
 ---
 
