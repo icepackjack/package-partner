@@ -1,8 +1,10 @@
 # Builds the Windows app and attaches it to a GitHub Release.
-# Runs when you push a tag like v1.2.0, or by hand from the Actions tab.
+# Runs when you publish a Release on GitHub (or push a tag like v1.2.0), or by hand from the Actions tab.
 name: Build Windows release
 
 on:
+  release:
+    types: [published]
   push:
     tags: ['v*']
   workflow_dispatch:

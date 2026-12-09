@@ -131,7 +131,7 @@ npm start          # run it
 npm run pack       # build the Windows app into dist/ (run this on Windows)
 ```
 
-Pushing a tag like `v1.2.0` makes GitHub Actions build the Windows zip and attach it to a new Release automatically (see `.github/workflows/release.yml`).
+Publishing a new Release on GitHub (for example tag `v1.2.1`) makes GitHub Actions build the Windows zip and attach it to that Release automatically (see `.github/workflows/release.yml`).
 
 ### Project layout
 | Path | What it is |
