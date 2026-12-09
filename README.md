@@ -153,7 +153,6 @@ Let's be clear about who built this, because the name at the top of this repo is
 **icepackjack has never written a line of code in his life.** Not one. Not a `print("hello")`. His entire contribution to Package Partner was:
 
 - Typing *"A Desktop Application that allows you to paste package tracking links"* with roughly four typos, including asking for a "mixer lack tab," which is not a thing.
-- Asking for a Warcraft theme, then saying **"no warcraft theme"** about ninety seconds later.
 - Demanding an Indiana Jones map, getting one, and immediately shelving it as a "theme pack."
 - Getting lost on Ship24's website for a solid ten minutes because he couldn't find a button. The button was labeled. It said **"Get started."**
 - Reporting bugs with the precision of a fortune cookie: *"my api key did not work."* *"not working still."* *"the map on closest first is all messed up."* No screenshot. No error message. Just vibes.
